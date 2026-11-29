@@ -145,6 +145,7 @@ await page.getByRole("button", { name: "Send to Fabricate" }).click();
 await page.getByRole("button", { name: "Next" }).click();
 await page.waitForTimeout(400);
 if ((await page.$$(".fab-row")).length !== 3) errors.push("The review screen doesn't list a row per name and per check");
+if ((await page.locator(".fab-row .fab-name").first().textContent()) !== "Stick") errors.push("The review screen doesn't list unpicked names first");
 await page.getByRole("button", { name: "Create all missing" }).click();
 if (await page.getByRole("button", { name: /Create all missing/ }).count()) errors.push("Create all missing stays on screen after it's used");
 await page.getByRole("button", { name: "Send", exact: true }).click();

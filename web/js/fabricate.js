@@ -94,6 +94,8 @@ function tierPicker(check, tiers) {
 }
 
 async function review(data, id) {
+  // names that still need a pick come first, so a long page doesn't hide them among the matched ones
+  data.rows.sort((x, y) => Number(!!x.pick) - Number(!!y.pick));
   const items = data.rows.map(itemPicker);
   const tiers = data.checks.map((c) => tierPicker(c, data.tiers));
   const count = `${data.recipes.length} recipe${data.recipes.length === 1 ? "" : "s"}`;
