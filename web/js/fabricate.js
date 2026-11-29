@@ -113,8 +113,7 @@ async function review(data, id) {
   }
 
   const missingTiers = data.checks.filter((c) => !c.tier).map((c) => c.name);
-  const unpicked = items.filter((p) => !p.value()).length;
-  const createAll = unpicked ? btn(`Create all missing (${unpicked})`, { icon: "plus", kind: "ghost", size: "sm", onclick: () => {
+  const createAll = items.some((p) => !p.value()) ? btn("Create all missing", { icon: "plus", kind: "ghost", size: "sm", onclick: () => {
     items.forEach((p) => p.createIfUnpicked());
     createAll.parentElement.remove();
   } }) : null;
