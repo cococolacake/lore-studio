@@ -49,6 +49,7 @@ A red potion that John Doe the human fighter swears by.
 ```
 
 - **Makes** and **Needs** are lists separated by commas, each a number and a name. Leave the number out for 1.
+- A name with a comma in it is written with `\,`, like `1 Salt\, Coarse`. The form does this for you.
 - A **Needs** entry named after a currency unit (`gp`, `sp`...) is a coin cost. It uses the units set up in Fabricate under Rules & Resources, and the crafting system needs its Currency option on.
 - **Tools** and **Check** are optional. In Fabricate the check's skill and roll belong to the crafting system, so **Check** names one of the system's difficulty tiers.
 - Any other text under a recipe is its description.

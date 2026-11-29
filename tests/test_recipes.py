@@ -179,3 +179,16 @@ def test_names_in(app):
     camp.write_page("not-recipes", {"title": "Notes"}, "## Dragon\nMakes: 1 Egg\n")
     names = a.recipe_names()
     assert "Healing Herb" in names and "Alchemist's Supplies" in names and "Egg" not in names
+
+
+def test_dump_keeps_tricky_text_and_names():
+    page = {"intro": "Intro\n## Not a recipe", "recipes": [
+        {"name": "Brine", "makes": [{"qty": 1, "name": "Salt, Coarse"}], "needs": [{"qty": 2, "name": "X Marks"}],
+         "tools": ["Kit, Basic"], "check": "", "description": "Notes\n## Variant\nNeeds: more love"}]}
+    back = recipes.parse_page(recipes.dump(page))
+    assert len(back["recipes"]) == 1
+    r = back["recipes"][0]
+    assert r["makes"] == [{"qty": 1, "name": "Salt, Coarse"}] and r["needs"] == [{"qty": 2, "name": "X Marks"}]
+    assert r["tools"] == ["Kit, Basic"]
+    assert "Variant" in r["description"] and "more love" in r["description"]
+    assert back["intro"] == "Intro\n### Not a recipe"

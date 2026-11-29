@@ -15,13 +15,17 @@ from .util import read_json, write_json
 
 COINS = ("cp", "sp", "ep", "gp", "pp")
 _KEY = re.compile(r"^(makes|needs|tools|check)[ \t]*:[ \t]*(.*)$", re.I)
-_AMOUNT = re.compile(r"^(\d+)\s*[x×]?\s+(.+)$", re.I)
+_AMOUNT = re.compile(r"^(\d+)[x×]?\s+(.+)$", re.I)
+_COMMA = re.compile(r"(?<!\\),")      # a name can hold a comma written as \,
+
+
+def _split(text):
+    return [part.replace("\\,", ",").strip() for part in _COMMA.split(text)]
 
 
 def _amounts(text):
     out = []
-    for part in text.split(","):
-        part = part.strip()
+    for part in _split(text):
         if not part:
             continue
         m = _AMOUNT.match(part)
@@ -42,13 +46,13 @@ def parse_page(body):
         if cur is None:
             intro.append(line)
             continue
-        m = _KEY.match(line.strip())
+        m = _KEY.match(line.rstrip())
         if not m:
             cur["text"].append(line)
             continue
         key, value = m.group(1).lower(), m.group(2).strip()
         if key == "tools":
-            cur["tools"] += [t.strip() for t in value.split(",") if t.strip()]
+            cur["tools"] += [t for t in _split(value) if t]
         elif key == "check":
             cur["check"] = value
         else:
@@ -62,24 +66,40 @@ def parse(body):
     return parse_page(body)["recipes"]
 
 
+def _name(text):
+    return text.strip().replace(",", "\\,")
+
+
 def _amount_text(amounts):
-    return ", ".join(f"{max(1, int(a.get('qty') or 1))} {a['name'].strip()}" for a in amounts if a.get("name", "").strip())
+    return ", ".join(f"{max(1, int(float(a.get('qty') or 1)))} {_name(a['name'])}" for a in amounts if a.get("name", "").strip())
+
+
+def _free_text(text, in_recipe):
+    """Text the form wrote, kept from reading back as a new recipe (## line) or a recipe line (Needs: ...)."""
+    out = []
+    for line in text.strip().splitlines():
+        if line.startswith("## "):
+            line = "#" + line
+        elif in_recipe and _KEY.match(line.rstrip()):
+            line = " " + line
+        out.append(line)
+    return "\n".join(out)
 
 
 def dump(page):
     """The Markdown for {"intro", "recipes"}, in the layout parse_page reads. Empty lines are left out."""
-    parts = [page["intro"].strip()] if (page.get("intro") or "").strip() else []
+    parts = [_free_text(page["intro"], False)] if (page.get("intro") or "").strip() else []
     for r in page.get("recipes") or []:
         name = (r.get("name") or "").strip()
         if not name:
             continue
         lines = [f"## {name}"]
         for label, text in (("Makes", _amount_text(r.get("makes") or [])), ("Needs", _amount_text(r.get("needs") or [])),
-                            ("Tools", ", ".join(t.strip() for t in r.get("tools") or [] if t.strip())),
+                            ("Tools", ", ".join(_name(t) for t in r.get("tools") or [] if t.strip())),
                             ("Check", (r.get("check") or "").strip())):
             if text:
                 lines.append(f"{label}: {text}")
-        desc = (r.get("description") or "").strip()
+        desc = _free_text(r.get("description") or "", True)
         parts.append("\n".join(lines) + (f"\n\n{desc}" if desc else ""))
     return "\n\n".join(parts) + "\n" if parts else ""
 

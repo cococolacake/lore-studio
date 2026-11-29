@@ -9,7 +9,7 @@ import { boardsCard } from "./boards.js";
 import { seg } from "../components.js";
 import { render } from "../markdown.js";
 import { REL, relInfo } from "../relations.js";
-import { isRecipePage, recipeCards, recipeForm, recipeFormExtras, recipeMarkdown, sendRecipes } from "../fabricate.js";
+import { isRecipePage, pageTiers, recipeCards, recipeForm, recipeMarkdown, sendRecipes } from "../fabricate.js";
 
 export default {
   id: "lore", label: "Lore", icon: "book",
@@ -249,25 +249,30 @@ async function editor(ctx, root, page) {
   const formHost = h("div");
   const mdBox = h("div");
   const modeHost = h("div.field");
-  const extras = recipeFormExtras(meta);
+  let tiers = null;
+  // a failed conversion stays in `pending`, so Save reports it instead of saving the text from before
   let pending = Promise.resolve();
   const showForm = async () => {
-    const state = await api.recipe_form(ta.value);
-    const { names, tiers } = await extras;
+    const [state, names] = await Promise.all([api.recipe_form(ta.value), api.recipe_names().catch(() => [])]);
+    tiers ??= pageTiers(meta);
     clear(formHost, recipeForm(state, { names, tiers, onChange: () => {
       dirty = true;
       const snapshot = structuredClone(state);
-      pending = pending.then(() => api.recipe_markdown(snapshot)).then((md) => { ta.value = md; refresh(); }).catch(toastError);
+      pending = pending.catch(() => {}).then(() => api.recipe_markdown(snapshot)).then((md) => { ta.value = md; refresh(); });
+      pending.catch(toastError);
     } }));
   };
+  let drawn = 0;
   const layout = async () => {
+    const turn = ++drawn;
     const form = kind === "recipes" && mode === "form";
     if (form) await showForm();
+    if (turn !== drawn) return;      // Kind of page or Edit as changed while the form was loading
     formHost.style.display = form ? "" : "none";
     mdBox.style.display = form ? "none" : "";
     kindHelp.hidden = !(kind === "recipes" && !form);
     clear(modeHost, kind === "recipes" ? [h("label", "Edit as"),
-      seg([["form", "Form", "list"], ["markdown", "Markdown", "file"]], mode, async (v) => { await pending; mode = v; layout(); })] : null);
+      seg([["form", "Form", "list"], ["markdown", "Markdown", "file"]], mode, async (v) => { await pending.catch(() => {}); mode = v; layout(); })] : null);
   };
 
   const save = async () => {
