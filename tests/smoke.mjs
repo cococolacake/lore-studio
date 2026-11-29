@@ -41,8 +41,27 @@ const routes = [
 for (const [id, params] of routes) {
   await page.evaluate(([i, p]) => window.ctx.go(i, p), [id, params]);
   await page.waitForTimeout(500);
+  // screen readers move by heading, so a level skipped (h1 then h3) hides where a section starts; notes written in Markdown are the user's own
+  const skip = await page.evaluate(() => {
+    let last = 1;
+    for (const el of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+      if (!el.offsetParent || el.closest(".md")) continue;
+      const n = Number(el.tagName[1]);
+      if (n > last + 1) return `${el.tagName} "${el.textContent.trim().slice(0, 40)}"`;
+      last = n;
+    }
+    return null;
+  });
+  if (skip) errors.push(`${id} ${JSON.stringify(params)} skips a heading level at ${skip}`);
   console.log("ok", id, JSON.stringify(params));
 }
+// a session row on Home opens from the keyboard
+await page.evaluate(() => window.ctx.go("home", {}));
+await page.waitForTimeout(500);
+await page.focus(".list-row.click");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(500);
+if (await page.evaluate(() => window.ctx.page.id) !== "sessions") errors.push("A row on Home doesn't open from the keyboard");
 // On the Party page, a card with a shorter header shows more of its backstory
 const story = "They left home after a storm took the family boat and never looked back. ".repeat(6);
 await call("party_save", { character: "Pip", player: "Lee", backstory: story });

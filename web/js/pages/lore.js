@@ -71,7 +71,7 @@ async function results(ctx, root, q) {
   root.append(ctx.header({ title: isTag ? q.trim() : `“${q}”`, subtitle: `${hits.length} result${hits.length === 1 ? "" : "s"}`, icon: isTag ? "hash" : "search" }));
   if (!hits.length) return root.append(card(null, empty("search", "Nothing found", "Try a shorter word, a name, or a #tag.")));
   root.append(card(null, h("div.list", hits.map((r) =>
-    h("div.list-row.click", { onclick: () => r.kind === "session" ? ctx.go("sessions", { id: r.id }) : ctx.go("lore", { id: r.id }) },
+    h("button.list-row.click", { onclick: () => r.kind === "session" ? ctx.go("sessions", { id: r.id }) : ctx.go("lore", { id: r.id }) },
       h("div.ic", icon(r.kind === "session" ? "scroll" : "book")),
       h("div.main-col", h("div.title", r.title), r.snippet ? h("div.meta.snippet", r.snippet) : null),
       r.tags?.length ? h("div.row.nowrap", r.tags.slice(0, 3).map((t) => h("span.tag.small", "#" + t))) : null)))));
@@ -309,7 +309,7 @@ async function editor(ctx, root, page) {
     h("div.editor-split",
       h("div.editor-wrap", ta, pop,
         h("p.tiny.faint", { style: { margin: "var(--s2) 0 0" } }, "Markdown. [[Page name]] links a page · :::gm … ::: hides a block from players · {{children}} lists subpages · Ctrl+S saves.")),
-      h("div.card.article.editor-preview-card", h("div.card-head", h("h3.card-title", "Preview")), preview)));
+      h("div.card.article.editor-preview-card", h("div.card-head", h("h2.card-title", "Preview")), preview)));
   ta.focus();
 }
 

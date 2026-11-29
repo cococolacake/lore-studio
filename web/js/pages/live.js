@@ -37,7 +37,7 @@ export default {
     const sceneList = () => st.scenes.map((sc) => h("div.side-item.live-scene-item", { class: [sc.id === st.live.current ? "active" : "", isDone(sc.id) ? "finished" : ""].join(" "), onclick: () => go(sc.id) },
       sc.glance ? icon("list") : h("label.check.scene-tick", { title: isDone(sc.id) ? "Finished. Click to mark it unfinished" : "Mark as finished", onclick: (e) => e.stopPropagation() },
         h("input", { type: "checkbox", checked: isDone(sc.id), onchange: (e) => setFinished(sc.id, e.target.checked) })),
-      h("span.grow", h("span", sc.title), h("span.sub", sc.tag))));
+      h("button.grow.scene-open", { type: "button" }, h("span", sc.title), h("span.sub", sc.tag))));
     async function setFinished(id, on) {
       try {
         st.live = await api.live_update(sid, { finished: { [id]: on } });
@@ -198,7 +198,7 @@ export default {
       try {
         const p = await api.lore_page(id);
         clear(lookResults,
-          h("div.row.nowrap", h("b.grow", p.meta.title), h("button.linkish", { onclick: () => ctx.go("lore", { id }) }, "Open"), h("button.linkish", { onclick: () => { lookIn.value = ""; clear(lookResults); } }, "✕")),
+          h("div.row.nowrap", h("b.grow", p.meta.title), h("button.linkish", { onclick: () => ctx.go("lore", { id }) }, "Open"), h("button.linkish", { title: "Clear", onclick: () => { lookIn.value = ""; clear(lookResults); } }, "✕")),
           h("div.live-page-body", render(p.body, { autoLink: true, linkNames: names, selfId: id })));
       } catch (e) { toastError(e); }
     }

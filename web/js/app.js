@@ -301,7 +301,7 @@ async function start() {
   try {
     await ctx.refreshBoot();
   } catch (e) {
-    clear($main, h("div.main-inner", h("div.card", h("h3", "Couldn't reach the backend"), h("p.muted", String(e)))));
+    clear($main, h("div.main-inner", h("div.card", h("h2.card-title", "Couldn't reach the backend"), h("p.muted", String(e)))));
     return;
   }
   ctx.state = await api.state().catch(() => null);

@@ -42,7 +42,7 @@ export function campaign(ctx, root) {
     card({ title: "Restore a backup" }, restorePanel(ctx)),
     spellingsCard(ctx),
     card({ title: "Switch campaign" }, h("div.stack.sm",
-      recent.length ? h("div.list", recent.map((r) => h("div.list-row.click", { onclick: async () => {
+      recent.length ? h("div.list", recent.map((r) => h("button.list-row.click", { onclick: async () => {
         try { await api.open_campaign(r.path); await ctx.refreshBoot(); ctx.go("home"); } catch (e) { toastError(e); }
       } }, h("div.ic", icon("book")), h("div.main-col", h("div.title", r.name), h("div.meta.mono", r.path)), icon("right")))) : null,
       h("div", btn("Open or create a campaign", { icon: "plus", onclick: () => ctx.go("welcome", { force: true }) }))))));

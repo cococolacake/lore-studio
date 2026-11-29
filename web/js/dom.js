@@ -53,7 +53,7 @@ export function card(title, ...kids) {
   let actions = null;
   if (title && typeof title === "object" && !(title instanceof Node)) ({ title, actions } = title);
   return h("section.card",
-    title ? h("div.card-head", h("h3.card-title", title), h("div.spacer"), actions) : null, ...kids);
+    title ? h("div.card-head", h("h2.card-title", title), h("div.spacer"), actions) : null, ...kids);
 }
 
 export function chip(text, kind = "", ic = null) {
@@ -61,7 +61,7 @@ export function chip(text, kind = "", ic = null) {
 }
 
 export function empty(ic, title, text, ...actions) {
-  return h("div.empty", h("div.art", icon(ic)), h("h3", title), text ? h("p", text) : null, h("div.row", { style: { justifyContent: "center" } }, actions));
+  return h("div.empty", h("div.art", icon(ic)), h("h2", title), text ? h("p", text) : null, h("div.row", { style: { justifyContent: "center" } }, actions));
 }
 
 export function kv(rows) {

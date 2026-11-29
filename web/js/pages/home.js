@@ -60,7 +60,7 @@ export default {
     const recent = list.slice(-6).reverse();
     const recentCard = card({ title: "Recent sessions", actions: h("button.linkish", { onclick: () => ctx.go("sessions") }, "All sessions") },
       recent.length ? h("div.list", recent.map((x) =>
-        h("div.list-row.click", { onclick: () => ctx.go("sessions", { id: x.id }) },
+        h("button.list-row.click", { onclick: () => ctx.go("sessions", { id: x.id }) },
           h("div.ic", h("b.nums", x.number ?? "·")),
           h("div.main-col", h("div.title", x.title), h("div.meta", x.date_label || x.date || (x.source === "legendkeeper" ? "Imported from LegendKeeper" : ""))),
           sessionChip(x.status))))
@@ -77,7 +77,7 @@ export default {
       review ? h("button.notice.small.click-notice", { onclick: () => ctx.go("threads", { view: "review" }) }, icon("feather"),
         h("div", h("b", `${review} waiting for review`), " from the latest recap drafts")) : null,
       open.length ? h("div.list", { style: { marginTop: review ? "var(--s2)" : 0 } }, open.slice(0, 5).map((t) =>
-        h("div.list-row.click", { onclick: () => ctx.go("threads") }, h("div.main-col", h("div.title", t.title), h("div.meta", (t.session_titles || []).slice(0, 1).join(""))), kindChip(t.kind))))
+        h("button.list-row.click", { onclick: () => ctx.go("threads") }, h("div.main-col", h("div.title", t.title), h("div.meta", (t.session_titles || []).slice(0, 1).join(""))), kindChip(t.kind))))
         : !review ? empty("link", "No open threads", "") : null);
 
     const jobs = card({ title: "Working on" });
@@ -114,7 +114,7 @@ export default {
     const comingCard = cal ? card({ title: "Coming up in the world", actions: h("button.linkish", { onclick: () => ctx.go("calendar") }, "Calendar") },
       h("p.small.muted", { style: { margin: "0 0 var(--s3)" } }, `Today is ${cal.today}.`),
       soon.length ? h("div.list", soon.map((e) =>
-        h("div.list-row.click", { onclick: () => ctx.go("calendar") },
+        h("button.list-row.click", { onclick: () => ctx.go("calendar") },
           h("div.main-col", h("div.title", e.title), h("div.meta", e.label)),
           h("span.chip", { title: e.gm ? "Only you can see this" : "" }, e.in === 1 ? "Tomorrow" : `In ${e.in} days`, e.gm ? " · GM" : ""))))
         : h("p.muted.small", { style: { margin: 0 } }, "Nothing in the next 30 days.")) : null;
