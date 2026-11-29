@@ -143,7 +143,21 @@ def split_lines(words):
 
 
 def transcribe_audio(pipeline, audio, job, label, offset_done, grand_total):
-    """One line per sentence or pause, each keeping its word timings for assign_speakers."""
+    """One line per sentence or pause, each keeping its word timings for assign_speakers. Out of GPU memory,
+    the track starts over at half the batch size, and the smaller size stays for the job's other tracks."""
+    while True:
+        try:
+            return transcribe_once(pipeline, audio, job, label, offset_done, grand_total)
+        except RuntimeError as e:
+            size = int(job.get("batch_size") or 16)
+            if size <= 1 or not any(m in str(e).lower() for m in ("out of memory", "alloc_failed")):
+                raise
+            job["batch_size"] = size // 2
+            emit("log", text=f"Ran out of GPU memory, so trying again with batch size {size // 2}. "
+                             "Lowering Batch size in Settings → Transcription skips this retry.")
+
+
+def transcribe_once(pipeline, audio, job, label, offset_done, grand_total):
     kwargs = dict(batch_size=int(job.get("batch_size") or 16), beam_size=5, word_timestamps=True,
                   # stricter than batched mode's defaults, so breaths and clicks on a quiet track stay out
                   vad_parameters={"threshold": 0.6, "min_speech_duration_ms": 250, "min_silence_duration_ms": 160})

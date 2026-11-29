@@ -205,6 +205,28 @@ def test_whisper_loops_and_silence_are_dropped():
     assert pipe.kwargs["beam_size"] == 5 and pipe.kwargs["vad_parameters"]["min_speech_duration_ms"] == 250
 
 
+def test_out_of_memory_retries_with_a_smaller_batch(capsys):
+    from studio.workers.transcribe import transcribe_audio
+
+    class Hungry(_Pipeline):
+        def transcribe(self, audio, **kw):
+            if kw["batch_size"] > 4:
+                raise RuntimeError("CUDA failed with error out of memory")
+            return super().transcribe(audio, **kw)
+
+    job = {"batch_size": 16}
+    out = transcribe_audio(Hungry([_Seg(0, 2, "I roll for initiative.")]), None, job, "Jane", 0, 2)
+    assert [s["text"] for s in out] == ["I roll for initiative."] and job["batch_size"] == 4
+    assert "batch size 4" in capsys.readouterr().out
+
+    class Broken(_Pipeline):
+        def transcribe(self, audio, **kw):
+            raise RuntimeError("cuDNN library not found")
+
+    with pytest.raises(RuntimeError, match="cuDNN"):
+        transcribe_audio(Broken([]), None, {"batch_size": 16}, "Jane", 0, 2)
+
+
 def test_repeated_phrases_collapse():
     from studio.workers.transcribe import collapse_repeats, split_lines
     assert collapse_repeats("thump thump thump thump".split()) == ["thump"]
