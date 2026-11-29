@@ -192,3 +192,31 @@ def test_dump_keeps_tricky_text_and_names():
     assert r["tools"] == ["Kit, Basic"]
     assert "Variant" in r["description"] and "more love" in r["description"]
     assert back["intro"] == "Intro\n### Not a recipe"
+
+
+def test_real_items_beat_blank_ones(app, monkeypatch):
+    a, camp, _ = app
+    from studio import foundry
+    camp.write_page("wands", {"title": "Wands", "type": "recipes"}, "## Wand\nMakes: 1 Wand\nNeeds: 1 Horn, 1 Bark, 1 Stick\n")
+    blank_wand = {"uuid": "Item.blank", "name": "Wand", "source": "World, blank", "blank": True}
+    real_wand = {"uuid": "Compendium.hamund.Item.w", "name": "Wand", "source": "Hamund"}
+    blank_horn = {"uuid": "Item.horn", "name": "Horn", "source": "Already in this crafting system", "component": True, "blank": True}
+    real_horn = {"uuid": "Compendium.hamund.Item.h", "name": "Horn", "source": "Hamund"}
+    stick = {"uuid": "Item.stick", "name": "Stick", "source": "World, blank", "blank": True}
+    # a remembered blank pick for Wand, as left by an earlier send
+    state = recipes.load_state(camp)
+    state["picks"]["alch"] = {"item:wand": "Item.blank"}
+    recipes.save_state(camp, state)
+
+    def fake(kind, args=None, timeout=15):
+        return {"system": {"id": "alch", "name": "Alchemy"}, "units": [], "tiers": [], "known": {"Item.blank": blank_wand},
+                "items": {"Wand": [blank_wand, real_wand], "Horn": [blank_horn, real_horn],
+                          "Bark": [{"uuid": "Item.b1", "name": "Bark", "source": "World"}, {"uuid": "Item.b2", "name": "Bark", "source": "Pack"}],
+                          "Stick": [stick]}, "tools": {}}
+
+    monkeypatch.setattr(foundry, "request", fake)
+    rows = {r["name"]: r["pick"] for r in a.fabricate_prepare("wands", "alch")["rows"]}
+    assert rows["Wand"] == "Compendium.hamund.Item.w"     # the remembered blank pick gives way
+    assert rows["Horn"] == "Compendium.hamund.Item.h"     # so does a blank component
+    assert rows["Bark"] is None                           # two real items: still the GM's choice
+    assert rows["Stick"] == "Item.stick"                  # a blank item is fine when it's all there is

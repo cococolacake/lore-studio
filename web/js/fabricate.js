@@ -81,6 +81,7 @@ function itemPicker(row) {
       h("div.fab-name", row.name, row.kind === "tool" ? chip("Tool", "", "box") : null),
       h("div.stack.sm", sel, q)),
     value: () => (sel.value && sel.value !== "search" ? sel.value : null),
+    createIfUnpicked: () => { if (!sel.value || sel.value === "search") { fill("create"); q.style.display = "none"; } },
   };
 }
 
@@ -93,6 +94,8 @@ function tierPicker(check, tiers) {
 }
 
 async function review(data, id) {
+  // names that still need a pick come first, so a long page doesn't hide them among the matched ones
+  data.rows.sort((x, y) => Number(!!x.pick) - Number(!!y.pick));
   const items = data.rows.map(itemPicker);
   const tiers = data.checks.map((c) => tierPicker(c, data.tiers));
   const count = `${data.recipes.length} recipe${data.recipes.length === 1 ? "" : "s"}`;
@@ -112,12 +115,17 @@ async function review(data, id) {
   }
 
   const missingTiers = data.checks.filter((c) => !c.tier).map((c) => c.name);
+  const createAll = items.some((p) => !p.value()) ? btn("Create all missing", { icon: "plus", kind: "ghost", size: "sm", onclick: () => {
+    items.forEach((p) => p.createIfUnpicked());
+    createAll.parentElement.remove();
+  } }) : null;
   const body = h("div.stack",
     data.problems.map((p) => h("div.notice.warn", icon("alert"), h("div", p))),
     !data.tiers.length && data.checks.length ? h("div.notice", icon("info"),
       h("div", "This crafting system has no difficulty tiers, so the Check lines are skipped. Add tiers in Fabricate under Checks › Crafting.")) : null,
     data.tiers.length && missingTiers.length ? h("div.notice", icon("info"),
       h("div", `No tier is called ${missingTiers.map((n) => `“${n}”`).join(", ")}. Pick one below.`)) : null,
+    createAll ? h("div.row", h("div.spacer"), createAll) : null,
     items.length ? h("div.fab-list", items.map((p) => p.el)) : null,
     data.tiers.length && tiers.length ? h("div.fab-list", tiers.map((p) => p.el)) : null);
   for (;;) {

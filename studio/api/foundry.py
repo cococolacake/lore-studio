@@ -137,7 +137,7 @@ class FoundryApi:
         tools = list(dict.fromkeys(t for r in found for t in r["tools"]))
         known = recipes.load_state(camp)["picks"].get(system_id, {})
         res = foundry.request("fabricate_resolve", {"system": system_id, "items": items, "tools": tools,
-                                                    "known": list(set(known.values()))}, timeout=60)
+                                                    "known": list(set(known.values()))}, timeout=180)
         units, tiers, ok = res["units"], res["tiers"], res["known"]
 
         rows = []
@@ -149,7 +149,13 @@ class FoundryApi:
                 remembered = ok.get(known.get(recipes.pick_key(kind, name)))
                 if remembered and remembered["uuid"] not in {c["uuid"] for c in cands}:
                     cands = [remembered, *cands]
-                pick = remembered or next((c for c in cands if c.get("component")), None) or (cands[0] if len(cands) == 1 else None)
+                # blank items (from "Create a new item") lose to any real item with the same name
+                real = [c for c in cands if not c.get("blank")]
+                pool = real or cands
+                if remembered and remembered.get("blank") and real:
+                    remembered = None
+                pick = (remembered or next((c for c in pool if c.get("component")), None)
+                        or (pool[0] if len(pool) == 1 else None))
                 rows.append({"key": recipes.pick_key(kind, name), "kind": kind, "name": name, "candidates": cands,
                              "pick": pick["uuid"] if pick else None})
 
@@ -196,7 +202,7 @@ class FoundryApi:
                             "tier": (tiers.get(r["check"]) or None) if r["check"] else None})
         if not payload:
             return {"created": 0, "updated": 0, "failed": skipped}
-        res = foundry.request("fabricate_apply", {"system": system_id, "items": items, "tools": tools, "recipes": payload}, timeout=180)
+        res = foundry.request("fabricate_apply", {"system": system_id, "items": items, "tools": tools, "recipes": payload}, timeout=600)
 
         mine = state["picks"].setdefault(system_id, {})
         for kind, done in (("item", res["items"]), ("tool", res["tools"])):
