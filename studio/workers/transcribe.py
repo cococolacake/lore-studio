@@ -23,6 +23,7 @@ import gc
 import glob
 import json
 import os
+import re
 import sys
 import time
 
@@ -99,11 +100,52 @@ def pick_device(job):
     return device, compute
 
 
-def transcribe_audio(pipeline, audio, job, label, offset_done, grand_total, words=False):
-    """words: keep word timings, so a line can be split where the speaker changes."""
-    kwargs = dict(batch_size=int(job.get("batch_size") or 16), beam_size=1)
-    if words:
-        kwargs["word_timestamps"] = True
+def is_noise(seg):
+    """A looping output, or words heard in silence. These are Whisper's own retry thresholds; batched mode
+    never retries, so without this check the loop or the read-out name hints end up in the transcript."""
+    ratio = getattr(seg, "compression_ratio", 0) or 0
+    silent = (getattr(seg, "no_speech_prob", 0) or 0) > 0.6 and (getattr(seg, "avg_logprob", 0) or 0) < -1.0
+    return ratio > 2.4 or silent
+
+
+def collapse_repeats(items, key=str, times=3, longest=12):
+    """Cut a phrase said `times` or more times in a row down to one copy ("thump thump thump thump" -> "thump").
+    items are words, or (start, end, word) tuples with key picking the word."""
+    keys = [re.sub(r"[^\w']", "", key(x)).lower() for x in items]
+    out, i = [], 0
+    while i < len(items):
+        size, run = 1, 1
+        for n in range(1, longest + 1):
+            k = 1
+            while i + (k + 1) * n <= len(keys) and keys[i + k * n:i + (k + 1) * n] == keys[i:i + n]:
+                k += 1
+            if k >= times:
+                size, run = n, k
+                break
+        out.extend(items[i:i + size])
+        i += size * run
+    return out
+
+
+def split_lines(words, gap=0.8):
+    """Break word-timed speech into lines at sentence ends and pauses, so each line is stamped with when it
+    was said instead of when its 30-second chunk started."""
+    lines, cur = [], []
+    for w in words:
+        if cur and (w[0] - cur[-1][1] > gap or cur[-1][2].rstrip().endswith((".", "?", "!"))):
+            lines.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def transcribe_audio(pipeline, audio, job, label, offset_done, grand_total):
+    """One line per sentence or pause, each keeping its word timings for assign_speakers."""
+    kwargs = dict(batch_size=int(job.get("batch_size") or 16), beam_size=5, word_timestamps=True,
+                  # stricter than batched mode's defaults, so breaths and clicks on a quiet track stay out
+                  vad_parameters={"threshold": 0.6, "min_speech_duration_ms": 250, "min_silence_duration_ms": 160})
     if job.get("language"):
         kwargs["language"] = job["language"]
     if job.get("hotwords"):
@@ -121,12 +163,16 @@ def transcribe_audio(pipeline, audio, job, label, offset_done, grand_total, word
     t0 = time.time()
     for s in segments:
         text = s.text.strip()
-        if text:
-            seg = {"start": round(s.start, 2), "end": round(s.end, 2), "speaker": label, "text": text}
-            ws = [w for w in (getattr(s, "words", None) or []) if (w.word or "").strip()]
-            if words and ws:
-                seg["words"] = [(round(w.start, 2), round(w.end, 2), w.word) for w in ws]
-            out.append(seg)
+        if text and not is_noise(s):
+            ws = [(round(w.start, 2), round(w.end, 2), w.word) for w in (getattr(s, "words", None) or [])
+                  if (w.word or "").strip()]
+            if ws:
+                for line in split_lines(collapse_repeats(ws, key=lambda w: w[2])):
+                    out.append({"start": line[0][0], "end": line[-1][1], "speaker": label,
+                                "text": "".join(w[2] for w in line).strip(), "words": line})
+            else:
+                out.append({"start": round(s.start, 2), "end": round(s.end, 2), "speaker": label,
+                            "text": " ".join(collapse_repeats(text.split()))})
         done = offset_done + s.end
         elapsed = time.time() - t0
         speed = s.end / elapsed if elapsed > 0 else None
@@ -296,7 +342,7 @@ def run(job_path):
         src = t.get("file") or job["input"]
         emit("log", text=f"Reading {os.path.basename(src)} ({t['speaker']})…" if t.get("file") else f"Reading audio track {t['stream'] + 1} ({t['speaker']})…")
         audio = load_track(src, t["stream"])
-        segs = transcribe_audio(pipeline, audio, job, t["speaker"], sum(lengths[:n]), grand_total, words=bool(t.get("diarize")))
+        segs = transcribe_audio(pipeline, audio, job, t["speaker"], sum(lengths[:n]), grand_total)
         if t.get("diarize") and segs:
             turns = diarize(audio, job, device, t.get("voices"))
             if turns:
