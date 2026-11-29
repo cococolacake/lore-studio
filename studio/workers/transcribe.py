@@ -128,6 +128,33 @@ def collapse_repeats(items, key=str, keep=1):
         items = out
 
 
+def drop_hint_echoes(items, hints, key=str, last=False):
+    """Remove hint words Whisper read back instead of hearing (see is_silence): a line of nothing but hints,
+    a run of them before a new sentence, or, on a chunk's last line (last=True), a run left dangling at the end.
+    A bare word of 2 letters or fewer right after one counts with the hints, since echoes often trail a stray
+    "Al" or "V"; anywhere else it is real talk ("Hi, Doe.")."""
+    norm = [re.sub(r"[^\w']", "", key(x).replace("’", "'")).lower() for x in items]
+    filler = []
+    for x, k in zip(items, norm):
+        filler.append(k in hints or (len(k) <= 2 and key(x).strip().isalpha() and bool(filler) and filler[-1]))
+    if all(filler) and any(k in hints for k in norm):
+        return []
+    n = 0
+    while n < len(items) and filler[n]:
+        n += 1
+    # a name with a comma after it is someone being spoken to, so only a bare run before a capital goes
+    if 0 < n < len(items) and any(k in hints for k in norm[:n]) and key(items[n - 1])[-1:].isalnum() \
+            and key(items[n]).strip()[:1].isupper():
+        items, norm, filler = items[n:], norm[n:], filler[n:]
+    if last and items and key(items[-1])[-1:].isalnum():
+        m = len(items)
+        while m > 0 and filler[m - 1]:
+            m -= 1
+        if any(k in hints for k in norm[m:]):
+            items = items[:m]
+    return items
+
+
 def split_lines(words):
     """Break word-timed speech into lines at sentence ends and pauses over 0.8 s, so each line is stamped
     with when it was said instead of when its 30-second chunk started."""
@@ -166,6 +193,7 @@ def transcribe_once(pipeline, audio, job, label, offset_done, grand_total):
     if job.get("hotwords"):
         kwargs["hotwords"] = job["hotwords"]
     segments, info = pipeline.transcribe(audio, **kwargs)
+    hints = {re.sub(r"[^\w']", "", w.replace("’", "'")).lower() for w in (job.get("hotwords") or "").split()}
     out = []
     t0 = time.time()
     for s in segments:
@@ -176,12 +204,24 @@ def transcribe_once(pipeline, audio, job, label, offset_done, grand_total):
             keep = 0 if (getattr(s, "compression_ratio", 0) or 0) > 2.4 else 1
             ws = [(round(w.start, 2), round(w.end, 2), w.word) for w in (getattr(s, "words", None) or [])
                   if (w.word or "").strip()]
+            joined = []
+            for w in ws:
+                # Whisper times a hyphenated name as two words (" Al", "-Doe"), sometimes seconds apart
+                if joined and re.match(r"-\w", w[2]):     # no leading space: not a spoken "-5"
+                    joined[-1] = (joined[-1][0], w[1], joined[-1][2] + w[2])
+                else:
+                    joined.append(w)
+            ws = joined
             if ws:
-                for line in split_lines(collapse_repeats(ws, key=lambda w: w[2], keep=keep)):
+                lines = split_lines(collapse_repeats(ws, key=lambda w: w[2], keep=keep))
+                for i, line in enumerate(lines):
+                    line = drop_hint_echoes(line, hints, key=lambda w: w[2], last=i == len(lines) - 1)
+                    if not line:
+                        continue
                     out.append({"start": line[0][0], "end": line[-1][1], "speaker": label,
                                 "text": "".join(w[2] for w in line).strip(), "words": line})
             else:
-                text = " ".join(collapse_repeats(text.split(), keep=keep))
+                text = " ".join(drop_hint_echoes(collapse_repeats(text.split(), keep=keep), hints, last=True))
                 if text:
                     out.append({"start": round(s.start, 2), "end": round(s.end, 2), "speaker": label, "text": text})
         done = offset_done + s.end

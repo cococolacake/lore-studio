@@ -205,6 +205,43 @@ def test_whisper_loops_and_silence_are_dropped():
     assert pipe.kwargs["beam_size"] == 5 and pipe.kwargs["vad_parameters"]["min_speech_duration_ms"] == 250
 
 
+def test_hint_words_read_back_are_dropped():
+    from studio.workers.transcribe import drop_hint_echoes
+    hints = {"westmarch", "doe"}
+
+    def clean(text, last=False):
+        return " ".join(drop_hint_echoes(text.split(), hints, last=last))
+    assert clean("Westmarch") == clean("Westmarch Jo") == clean("Doe Doe.") == ""
+    assert clean("Doe Doe You walk in.") == "You walk in."
+    assert clean("and the river winds through the Westmarch", last=True) == "and the river winds through the"
+    # really said: spoken to, mid-sentence, or not at a chunk's end
+    for said in ("Thank you, Westmarch.", "Westmarch, the door opens.", "Doe I need help.", "We ride to Westmarch.",
+                 "I roll for initiative.", "Jo", "Hi, Doe.", "I am Doe.", "Go to Doe."):
+        assert clean(said, last=True) == said
+    assert clean("we head to Westmarch") == "we head to Westmarch"
+    assert drop_hint_echoes(["O'Neil"], {"o'neil"}) == []    # glossary names keep curly apostrophes
+
+
+def test_hint_echoes_leave_the_transcript():
+    from studio.workers.transcribe import transcribe_audio
+    talk = [(5, 5.2, " Doe"), (5.2, 5.4, " Doe"), (5.5, 5.7, " You"), (5.7, 6, " walk"), (6, 6.4, " in."),
+            (7, 7.3, " Thanks,"), (7.3, 8, " Westmarch."), (8.1, 8.4, " Westmarch")]
+    segs = [_Seg(0, 2, "Westmarch Jo"), _Seg(5, 9, "Doe Doe You walk in. Thanks, Westmarch. Westmarch", words=talk)]
+    out = transcribe_audio(_Pipeline(segs), None, {"hotwords": "Westmarch Doe"}, "Jane", 0, 9)
+    assert [(s["start"], s["text"]) for s in out] == [(5.5, "You walk in."), (7, "Thanks, Westmarch.")]
+
+
+def test_hyphenated_hint_split_in_two_is_still_an_echo():
+    from studio.workers.transcribe import transcribe_audio
+    words = [(1, 1.3, " Doe"), (8, 9, "-Roe"), (20, 20.2, " Hi,"), (20.2, 20.5, " Doe"), (20.5, 21, "-Roe.")]
+    out = transcribe_audio(_Pipeline([_Seg(0, 22, "Doe-Roe Hi, Doe-Roe.", words=words)]), None,
+                           {"hotwords": "Doe-Roe"}, "Jane", 0, 22)
+    assert [(s["start"], s["text"]) for s in out] == [(20, "Hi, Doe-Roe.")]
+    cold = [(30, 30.2, " It's"), (30.2, 30.5, " -5"), (30.5, 31, " degrees.")]
+    out = transcribe_audio(_Pipeline([_Seg(30, 31, "It's -5 degrees.", words=cold)]), None, {}, "Jane", 0, 31)
+    assert out[0]["text"] == "It's -5 degrees."
+
+
 def test_out_of_memory_retries_with_a_smaller_batch(capsys):
     from studio.workers.transcribe import transcribe_audio
 
