@@ -145,3 +145,12 @@ def test_coins_as_a_result(app):
     assert res["created"] == 1
     sent = calls[-1][1]["recipes"][0]
     assert sent["makes"] == [] and sent["makeCoins"] == [{"unit": "gp-unit", "amount": 10}]
+
+
+def test_coin_only_recipe_without_a_unit_is_explained(app):
+    a, camp, calls = app
+    camp.write_page("potions", {"title": "Potions", "type": "recipes"}, "## Potion of Healing\nMakes: 1 Potion of Healing\nNeeds: 50 gp\n")
+    data = a.fabricate_prepare("potions", "alch")
+    res = a.fabricate_send("potions", "alch", {r["key"]: r["pick"] for r in data["rows"]}, {}, [])
+    assert res["failed"] == [{"name": "Potion of Healing", "error": "Its only cost is gp, and Fabricate has no currency unit for that yet."}]
+    assert calls[-1][0] == "fabricate_resolve"      # nothing was sent to Foundry

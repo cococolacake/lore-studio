@@ -174,11 +174,18 @@ class FoundryApi:
                 raise campaign.CampaignError(f"Pick an item for {name}, or create one.")
             return None if p == "create" else p
 
-        sendable = [r for r in found if r["makes"]]
-        payload, items, tools = [], {}, {}
-        for r in sendable:
-            needs, coins, _ = recipes.split_coins(r["needs"], units)
+        payload, items, tools, skipped = [], {}, {}, []
+        for r in found:
+            needs, coins, missing = recipes.split_coins(r["needs"], units)
             makes, make_coins, _ = recipes.split_coins(r["makes"], units)
+            if not r["makes"]:
+                skipped.append({"name": r["name"], "error": "It has no Makes line."})
+                continue
+            if not needs and not coins:
+                why = (f"Its only cost is {', '.join(missing)}, and Fabricate has no currency unit for that yet."
+                       if missing else "It has no Needs line.")
+                skipped.append({"name": r["name"], "error": why})
+                continue
             for n in makes + needs:
                 items.setdefault(n["name"], chosen("item", n["name"]))
             for t in r["tools"]:
@@ -187,6 +194,8 @@ class FoundryApi:
             payload.append({"key": key, "id": state["recipes"].get(key), "name": r["name"], "description": r["description"],
                             "needs": needs, "coins": coins, "makes": makes, "makeCoins": make_coins, "tools": r["tools"],
                             "tier": (tiers.get(r["check"]) or None) if r["check"] else None})
+        if not payload:
+            return {"created": 0, "updated": 0, "failed": skipped}
         res = foundry.request("fabricate_apply", {"system": system_id, "items": items, "tools": tools, "recipes": payload}, timeout=180)
 
         mine = state["picks"].setdefault(system_id, {})
@@ -201,7 +210,7 @@ class FoundryApi:
         return {"created": sum(r["action"] == "created" for r in res["recipes"]),
                 "updated": sum(r["action"] == "updated" for r in res["recipes"]),
                 "failed": [{"name": names[r["key"]], "error": r.get("error") or ""} for r in res["recipes"] if r["action"] == "failed"]
-                + [{"name": r["name"], "error": "It has no Makes line."} for r in found if not r["makes"]]}
+                + skipped}
 
     # ---- music downloader ------------------------------------------------------------------------
 

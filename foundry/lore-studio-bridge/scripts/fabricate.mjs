@@ -26,9 +26,10 @@ function tiers(sys) {
   return (check.tiers || []).filter((t) => t?.id).map((t) => ({ id: t.id, name: t.name || t.id }));
 }
 
+// Fabricate's own store, so units it seeds for older worlds count too.
 function units() {
   let cfg = {};
-  try { cfg = game.settings.get("fabricate", "currencyConfig") || {}; } catch {}
+  try { cfg = game.fabricate.getCurrencyConfigStore?.()?.get?.() || game.settings.get("fabricate", "currencyConfig") || {}; } catch {}
   return (cfg.units || []).filter((u) => u?.id).map((u) => ({ id: u.id, names: [u.id, u.abbreviation, u.abbr, u.label, u.name].filter(Boolean) }));
 }
 
