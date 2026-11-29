@@ -36,9 +36,21 @@ function units() {
 const sources = (x) => [x.registeredItemUuid, x.originItemUuid, ...(x.aliasItemUuids || [])].filter(Boolean);
 const norm = (s) => String(s || "").trim().toLowerCase();
 
+// A world item with no description, like the ones "Create a new item" makes. Lore Studio prefers any real item with
+// the same name, such as one imported later with Plutonium.
+function isBlank(uuid) {
+  const doc = String(uuid).startsWith("Item.") ? game.items.get(uuid.split(".")[1]) : null;
+  return !!doc && !String(doc.system?.description?.value ?? "").replace(/<[^>]*>/g, "").trim();
+}
+
+const worldEntry = (i) => {
+  const blank = isBlank(i.uuid);
+  return { uuid: i.uuid, name: i.name, img: i.img, source: blank ? "World, blank" : "World", blank };
+};
+
 // Every item in the world and in Item compendiums, indexed once per request (packs answer from Foundry's cache).
 async function allItems() {
-  const out = game.items.map((i) => ({ uuid: i.uuid, name: i.name, img: i.img, source: "World" }));
+  const out = game.items.map(worldEntry);
   for (const pack of game.packs.filter((p) => p.documentName === "Item")) {
     const index = await pack.getIndex({ fields: ["img"] });
     for (const e of index) out.push({ uuid: e.uuid || `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, img: e.img, source: pack.title });
@@ -68,7 +80,10 @@ function lookup(names, library, pool) {
     for (const c of lib.get(want) || []) {
       // a component whose item was deleted (a blank Lore Studio item replaced by a real one, say) isn't a match any more
       const uuid = sources(c).find((u) => fromUuidSync(u, { strict: false }));
-      if (uuid && !seen.has(uuid)) { seen.add(uuid); found.push({ uuid, name: c.name || c.label, img: c.img, source: "Already in this crafting system", component: true }); }
+      if (uuid && !seen.has(uuid)) {
+        seen.add(uuid);
+        found.push({ uuid, name: c.name || c.label, img: c.img, source: "Already in this crafting system", component: true, blank: isBlank(uuid) });
+      }
     }
     for (const i of items.get(want) || []) if (!seen.has(i.uuid)) { seen.add(i.uuid); found.push(i); }
     out[name] = found;
@@ -104,7 +119,7 @@ export const fabricateHandlers = {
     const known = {};
     for (const uuid of a.known || []) {
       const doc = await fromUuid(uuid).catch(() => null);
-      if (doc?.documentName === "Item") known[uuid] = { uuid, name: doc.name, img: doc.img, source: doc.pack ? game.packs.get(doc.pack)?.title || doc.pack : "World" };
+      if (doc?.documentName === "Item") known[uuid] = doc.pack ? { uuid, name: doc.name, img: doc.img, source: game.packs.get(doc.pack)?.title || doc.pack } : worldEntry(doc);
     }
     return {
       system: { id: sys.id, name: sys.name || sys.id },

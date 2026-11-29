@@ -149,7 +149,13 @@ class FoundryApi:
                 remembered = ok.get(known.get(recipes.pick_key(kind, name)))
                 if remembered and remembered["uuid"] not in {c["uuid"] for c in cands}:
                     cands = [remembered, *cands]
-                pick = remembered or next((c for c in cands if c.get("component")), None) or (cands[0] if len(cands) == 1 else None)
+                # blank items (from "Create a new item") lose to any real item with the same name
+                real = [c for c in cands if not c.get("blank")]
+                pool = real or cands
+                if remembered and remembered.get("blank") and real:
+                    remembered = None
+                pick = (remembered or next((c for c in pool if c.get("component")), None)
+                        or (pool[0] if len(pool) == 1 else None))
                 rows.append({"key": recipes.pick_key(kind, name), "kind": kind, "name": name, "candidates": cands,
                              "pick": pick["uuid"] if pick else None})
 
