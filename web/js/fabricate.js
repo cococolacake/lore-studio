@@ -159,8 +159,10 @@ let listId = 0;
 /** Edits `page` ({intro, recipes}) in place and calls onChange after every edit. Tiers can arrive later, from Foundry. */
 export function recipeForm(page, { names, tiers: tiersLater, onChange }) {
   let tiers = [];
-  const list = h("datalist", { id: `recipe-names-${++listId}` }, names.map((n) => h("option", { value: n })));
-  const known = new Set(names);
+  // the page's own names count too, so they're suggested before it's saved
+  const own = page.recipes.flatMap((r) => [...r.makes, ...r.needs].map((n) => n.name).concat(r.tools)).filter(Boolean);
+  const known = new Set([...names, ...own]);
+  const list = h("datalist", { id: `recipe-names-${++listId}` }, [...known].map((n) => h("option", { value: n })));
   let searchTimer = null;
   const lookUp = (text) => {
     clearTimeout(searchTimer);

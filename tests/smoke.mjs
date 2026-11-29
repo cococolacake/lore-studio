@@ -162,6 +162,7 @@ if ((await call("lore_page", "More Recipes")).meta.type !== "recipes") errors.pu
 await page.evaluate(() => window.ctx.go("lore", { id: "Crafting", edit: true }));
 await page.waitForTimeout(600);
 if ((await page.$$(".recipe-edit")).length !== 2) errors.push("The recipe form doesn't show the page's two recipes");
+if (!(await page.$('.recipe-form datalist option[value="Stick"]'))) errors.push("The recipe form doesn't suggest names already on the page");
 await page.getByRole("button", { name: "Add recipe" }).click();
 const rope = page.locator(".recipe-edit").nth(2);
 await rope.getByLabel("Recipe name").fill("Rope");
