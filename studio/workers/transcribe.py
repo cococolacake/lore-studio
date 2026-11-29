@@ -100,39 +100,40 @@ def pick_device(job):
     return device, compute
 
 
-def is_noise(seg):
-    """A looping output, or words heard in silence. These are Whisper's own retry thresholds; batched mode
-    never retries, so without this check the loop or the read-out name hints end up in the transcript."""
-    ratio = getattr(seg, "compression_ratio", 0) or 0
-    silent = (getattr(seg, "no_speech_prob", 0) or 0) > 0.6 and (getattr(seg, "avg_logprob", 0) or 0) < -1.0
-    return ratio > 2.4 or silent
+def is_silence(seg):
+    """Words heard in silence (often the name hints read back), by Whisper's own no-speech thresholds."""
+    return (getattr(seg, "no_speech_prob", 0) or 0) > 0.6 and (getattr(seg, "avg_logprob", 0) or 0) < -1.0
 
 
-def collapse_repeats(items, key=str, times=3, longest=12):
-    """Cut a phrase said `times` or more times in a row down to one copy ("thump thump thump thump" -> "thump").
-    items are words, or (start, end, word) tuples with key picking the word."""
-    keys = [re.sub(r"[^\w']", "", key(x)).lower() for x in items]
-    out, i = [], 0
-    while i < len(items):
-        size, run = 1, 1
-        for n in range(1, longest + 1):
-            k = 1
-            while i + (k + 1) * n <= len(keys) and keys[i + k * n:i + (k + 1) * n] == keys[i:i + n]:
-                k += 1
-            if k >= times:
-                size, run = n, k
-                break
-        out.extend(items[i:i + size])
-        i += size * run
-    return out
+def collapse_repeats(items, key=str, keep=1):
+    """Cut a phrase said 3 or more times in a row down to its last copy ("thump thump Thump!" -> "Thump!"),
+    or remove it with keep=0. items are words, or (start, end, word) tuples with key picking the word."""
+    while True:
+        keys = [re.sub(r"[^\w']", "", key(x)).lower() for x in items]
+        out, i = [], 0
+        while i < len(items):
+            size, run = 1, 1
+            for n in range(1, 13):
+                k = 1
+                while i + (k + 1) * n <= len(keys) and keys[i + k * n:i + (k + 1) * n] == keys[i:i + n]:
+                    k += 1
+                if k >= 3:
+                    size, run = n, k
+                    break
+            if run == 1 or keep:
+                out.extend(items[i + (run - 1) * size:i + run * size])
+            i += size * run
+        if len(out) == len(items):       # again until nothing changes: "x x x y" said 3 times needs two passes
+            return out
+        items = out
 
 
-def split_lines(words, gap=0.8):
-    """Break word-timed speech into lines at sentence ends and pauses, so each line is stamped with when it
-    was said instead of when its 30-second chunk started."""
+def split_lines(words):
+    """Break word-timed speech into lines at sentence ends and pauses over 0.8 s, so each line is stamped
+    with when it was said instead of when its 30-second chunk started."""
     lines, cur = [], []
     for w in words:
-        if cur and (w[0] - cur[-1][1] > gap or cur[-1][2].rstrip().endswith((".", "?", "!"))):
+        if cur and (w[0] - cur[-1][1] > 0.8 or cur[-1][2].rstrip().rstrip("\"')]").endswith((".", "?", "!"))):
             lines.append(cur)
             cur = []
         cur.append(w)
@@ -150,29 +151,25 @@ def transcribe_audio(pipeline, audio, job, label, offset_done, grand_total):
         kwargs["language"] = job["language"]
     if job.get("hotwords"):
         kwargs["hotwords"] = job["hotwords"]
-    try:
-        segments, info = pipeline.transcribe(audio, **kwargs)
-    except TypeError:          # older faster-whisper without hotwords (or word timings) in batched mode
-        kwargs.pop("hotwords", None)
-        try:
-            segments, info = pipeline.transcribe(audio, **kwargs)
-        except TypeError:
-            kwargs.pop("word_timestamps", None)
-            segments, info = pipeline.transcribe(audio, **kwargs)
+    segments, info = pipeline.transcribe(audio, **kwargs)
     out = []
     t0 = time.time()
     for s in segments:
         text = s.text.strip()
-        if text and not is_noise(s):
+        if text and not is_silence(s):
+            # a chunk past Whisper's loop threshold (it would retry; batched mode can't) loses its repeats
+            # entirely, so the loop goes but any real talk before it stays
+            keep = 0 if (getattr(s, "compression_ratio", 0) or 0) > 2.4 else 1
             ws = [(round(w.start, 2), round(w.end, 2), w.word) for w in (getattr(s, "words", None) or [])
                   if (w.word or "").strip()]
             if ws:
-                for line in split_lines(collapse_repeats(ws, key=lambda w: w[2])):
+                for line in split_lines(collapse_repeats(ws, key=lambda w: w[2], keep=keep)):
                     out.append({"start": line[0][0], "end": line[-1][1], "speaker": label,
                                 "text": "".join(w[2] for w in line).strip(), "words": line})
             else:
-                out.append({"start": round(s.start, 2), "end": round(s.end, 2), "speaker": label,
-                            "text": " ".join(collapse_repeats(text.split()))})
+                text = " ".join(collapse_repeats(text.split(), keep=keep))
+                if text:
+                    out.append({"start": round(s.start, 2), "end": round(s.end, 2), "speaker": label, "text": text})
         done = offset_done + s.end
         elapsed = time.time() - t0
         speed = s.end / elapsed if elapsed > 0 else None
