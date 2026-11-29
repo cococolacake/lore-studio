@@ -66,7 +66,8 @@ function lookup(names, library, pool) {
     const seen = new Set();
     const found = [];
     for (const c of lib.get(want) || []) {
-      const uuid = sources(c)[0];
+      // a component whose item was deleted (a blank Lore Studio item replaced by a real one, say) isn't a match any more
+      const uuid = sources(c).find((u) => fromUuidSync(u, { strict: false }));
       if (uuid && !seen.has(uuid)) { seen.add(uuid); found.push({ uuid, name: c.name || c.label, img: c.img, source: "Already in this crafting system", component: true }); }
     }
     for (const i of items.get(want) || []) if (!seen.has(i.uuid)) { seen.add(i.uuid); found.push(i); }
