@@ -25,7 +25,7 @@ export default {
 
     if (recent.length) {
       body.append(card({ title: "Recent campaigns" }, h("div.list", recent.map((r) =>
-        h("div.list-row.click", { onclick: () => openPath(ctx, r.path) },
+        h("button.list-row.click", { onclick: () => openPath(ctx, r.path) },
           h("div.ic.accent", icon("book")),
           h("div.main-col", h("div.title", r.name), h("div.meta.mono", r.path)),
           icon("right"))))));
@@ -35,7 +35,7 @@ export default {
 
 function choice(ic, title, text, onclick) {
   return h("button.card.choice", { onclick, type: "button" },
-    h("div.choice-ic", icon(ic)), h("h3", title), h("p.muted.small", text));
+    h("div.choice-ic", icon(ic)), h("span.choice-title", title), h("p.muted.small", text));
 }
 
 async function openPath(ctx, path) {

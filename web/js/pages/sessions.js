@@ -54,7 +54,7 @@ function overview(ctx, root, list, create) {
       btn("New session", { icon: "plus", kind: "primary", onclick: create })].filter(Boolean) }));
   if (!list.length) return root.append(card(null, empty("scroll", "No sessions yet", "", btn("New session", { icon: "plus", kind: "primary", onclick: create }))));
   root.append(card(null, h("div.list", [...list].reverse().map((s) =>
-    h("div.list-row.click", { onclick: () => ctx.go("sessions", { id: s.id }) },
+    h("button.list-row.click", { onclick: () => ctx.go("sessions", { id: s.id }) },
       h("div.ic", h("b.nums", s.number ?? "·")),
       h("div.main-col", h("div.title", s.title, s.tags?.length ? h("span.faint.small", " ", s.tags.map((t) => "#" + t).join(" ")) : null), h("div.meta", [s.date_label || s.date, s.in_world_date, s.has_html ? "HTML notes" : null, s.source === "legendkeeper" ? "from LegendKeeper" : null].filter(Boolean).join(" · "))),
       s.has_draft ? chip("Draft ready", "accent", "feather") : null,
