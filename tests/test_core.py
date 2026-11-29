@@ -231,6 +231,17 @@ def test_hint_echoes_leave_the_transcript():
     assert [(s["start"], s["text"]) for s in out] == [(5.5, "You walk in."), (7, "Thanks, Westmarch.")]
 
 
+def test_hyphenated_hint_split_in_two_is_still_an_echo():
+    from studio.workers.transcribe import transcribe_audio
+    words = [(1, 1.3, " Doe"), (8, 9, "-Roe"), (20, 20.2, " Hi,"), (20.2, 20.5, " Doe"), (20.5, 21, "-Roe.")]
+    out = transcribe_audio(_Pipeline([_Seg(0, 22, "Doe-Roe Hi, Doe-Roe.", words=words)]), None,
+                           {"hotwords": "Doe-Roe"}, "Jane", 0, 22)
+    assert [(s["start"], s["text"]) for s in out] == [(20, "Hi, Doe-Roe.")]
+    cold = [(30, 30.2, " It's"), (30.2, 30.5, " -5"), (30.5, 31, " degrees.")]
+    out = transcribe_audio(_Pipeline([_Seg(30, 31, "It's -5 degrees.", words=cold)]), None, {}, "Jane", 0, 31)
+    assert out[0]["text"] == "It's -5 degrees."
+
+
 def test_out_of_memory_retries_with_a_smaller_batch(capsys):
     from studio.workers.transcribe import transcribe_audio
 

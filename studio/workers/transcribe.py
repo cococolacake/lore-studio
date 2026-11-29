@@ -204,6 +204,14 @@ def transcribe_once(pipeline, audio, job, label, offset_done, grand_total):
             keep = 0 if (getattr(s, "compression_ratio", 0) or 0) > 2.4 else 1
             ws = [(round(w.start, 2), round(w.end, 2), w.word) for w in (getattr(s, "words", None) or [])
                   if (w.word or "").strip()]
+            joined = []
+            for w in ws:
+                # Whisper times a hyphenated name as two words (" Al", "-Doe"), sometimes seconds apart
+                if joined and re.match(r"-\w", w[2]):     # no leading space: not a spoken "-5"
+                    joined[-1] = (joined[-1][0], w[1], joined[-1][2] + w[2])
+                else:
+                    joined.append(w)
+            ws = joined
             if ws:
                 lines = split_lines(collapse_repeats(ws, key=lambda w: w[2], keep=keep))
                 for i, line in enumerate(lines):
