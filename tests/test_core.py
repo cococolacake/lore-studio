@@ -210,13 +210,16 @@ def test_out_of_memory_retries_with_a_smaller_batch(capsys):
 
     class Hungry(_Pipeline):
         def transcribe(self, audio, **kw):
-            if kw["batch_size"] > 4:
-                raise RuntimeError("CUDA failed with error out of memory")
-            return super().transcribe(audio, **kw)
+            def segs():                 # a real GPU fails part-way through, after some lines came out
+                yield self.segs[0]
+                if kw["batch_size"] > 4:
+                    raise RuntimeError("CUDA failed with error out of memory")
+                yield from self.segs[1:]
+            return segs(), None
 
     job = {"batch_size": 16}
-    out = transcribe_audio(Hungry([_Seg(0, 2, "I roll for initiative.")]), None, job, "Jane", 0, 2)
-    assert [s["text"] for s in out] == ["I roll for initiative."] and job["batch_size"] == 4
+    out = transcribe_audio(Hungry([_Seg(0, 2, "I roll for initiative."), _Seg(2, 4, "Nineteen.")]), None, job, "Jane", 0, 4)
+    assert [s["text"] for s in out] == ["I roll for initiative.", "Nineteen."] and job["batch_size"] == 4
     assert "batch size 4" in capsys.readouterr().out
 
     class Broken(_Pipeline):
