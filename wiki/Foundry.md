@@ -26,6 +26,39 @@ The **Sounds** tab lists your Foundry playlists and their tracks.
 
 These need version 0.12.0 or newer of the Lore Studio Bridge module. Update it in Foundry, or reinstall it from Settings → Foundry.
 
+## Crafting recipes (Fabricate)
+
+With the [Fabricate](https://foundryvtt.com/packages/fabricate) module, Lore Studio can send a whole page of crafting recipes to Foundry at once. It needs version 0.17.0 or newer of the Lore Studio Bridge module.
+
+Put `type: recipes` in a lore page's header, and start each recipe with a `##` heading:
+
+```markdown
+---
+title: Basic Alchemy
+type: recipes
+---
+## Potion of Healing
+Makes: 1 Potion of Healing
+Needs: 2 Healing Herb, 1 Empty Vial, 25 gp
+Tools: Alchemist's Supplies
+Check: Moderate
+
+A red potion that John Doe the human fighter swears by.
+```
+
+- **Makes** and **Needs** are lists separated by commas, each a number and a name. Leave the number out for 1.
+- A **Needs** entry named after a currency unit (`gp`, `sp`...) is a coin cost. It uses the units set up in Fabricate under Rules & Resources, and the crafting system needs its Currency option on.
+- **Tools** and **Check** are optional. In Fabricate the check's skill and roll belong to the crafting system, so **Check** names one of the system's difficulty tiers.
+- Any other text under a recipe is its description.
+
+Click **Send to Fabricate** on the page and pick a crafting system (it's remembered for that page). Lore Studio looks for an item with each name, first in the world and then in your compendiums, and shows what it found:
+
+- Names already in the crafting system, or with only one match, are picked for you.
+- With several matches, pick one. **Search for another item** finds items with a different name.
+- **Create a new item** makes a plain item with that name in an Item folder called **Lore Studio**.
+
+Lore Studio remembers your picks, so the next send of that page only asks you to confirm. Sending again updates the recipes in Fabricate instead of adding copies. Renaming a recipe's heading makes a new recipe, so delete the old one in Fabricate.
+
 ## Downloading music
 
 **Settings → Foundry → Music** downloads YouTube links as mp3s, ready to add to a Foundry playlist. Paste one link per line and click **Download**. Links that don't work stay in the box so you can fix them and try again.

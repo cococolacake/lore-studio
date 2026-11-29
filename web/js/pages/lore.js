@@ -9,6 +9,7 @@ import { boardsCard } from "./boards.js";
 import { seg } from "../components.js";
 import { render } from "../markdown.js";
 import { REL, relInfo } from "../relations.js";
+import { isRecipePage, recipeCards, recipeMarkdown, sendRecipes } from "../fabricate.js";
 
 export default {
   id: "lore", label: "Lore", icon: "book",
@@ -91,6 +92,7 @@ async function pageView(ctx, root, id, params) {
   const meta = page.meta;
   const tags = asList(meta.tags);
   const aliases = asList(meta.aliases);
+  const recipes = isRecipePage(meta);
 
   const head = h("header.page-head", { class: meta.banner ? "with-banner" : "" },
     meta.banner ? bannerEl(ctx, id, meta) : null,
@@ -110,6 +112,7 @@ async function pageView(ctx, root, id, params) {
             onclick: () => showScenery(ctx, id, meta) }),
           btn("", { icon: "dice", title: meta.visibility === "gm" ? "Send to Foundry as a GM-only journal" : "Send to Foundry as a player journal",
             onclick: () => sendToFoundry(() => api.foundry_send_page(id, meta.visibility !== "gm"), "Page") }),
+          recipes && !playerView ? btn("Send to Fabricate", { icon: "box", onclick: () => sendRecipes(ctx, id, meta) }) : null,
           btn("", { icon: "plus", title: "Add a subpage", onclick: () => newPage(ctx, id) }))),
       h("div.row.page-chips",
         meta.visibility === "gm" ? chip("GM only", "warn", "lock") : null,
@@ -122,7 +125,8 @@ async function pageView(ctx, root, id, params) {
         playerView ? null : suggestedChips(ctx, id, params.sugg),
         aliases.length ? h("span.small.faint", "Also called " + aliases.join(", ")) : null)));
 
-  const article = render(page.body, { autoLink: true, linkNames: names, selfId: id, playerView });
+  const article = render(recipes ? recipeMarkdown(page.body) : page.body, { autoLink: true, linkNames: names, selfId: id, playerView });
+  if (recipes) recipeCards(article);
   if (!page.body.trim()) {
     // an empty page that has its own map (a region's page, say) shows the map instead of "This page is empty"
     const own = (await api.maps().catch(() => [])).filter((m) => m.page === id);

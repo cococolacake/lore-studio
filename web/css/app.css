@@ -718,6 +718,14 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px var(--s2); border-
 .md a { color: var(--accent-text); cursor: pointer; }
 .md a.wl { border-bottom: 1px dashed color-mix(in srgb, var(--accent-text) 45%, transparent); }
 .md a.wl:hover { border-bottom-style: solid; }
+
+/* recipe pages and the Fabricate review screen */
+.md .recipe-card { margin: 0 0 var(--s4); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.md .recipe-card > h2 { margin: 0 0 var(--s2); }
+.md .recipe-card > :last-child { margin-bottom: 0; }
+.fab-list { display: flex; flex-direction: column; gap: var(--s2); }
+.fab-row { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: var(--s3); align-items: center; }
+.fab-name { display: flex; gap: var(--s2); align-items: center; font-weight: 500; }
 .md a.wl.auto { color: inherit; border-bottom-color: color-mix(in srgb, var(--accent-text) 55%, transparent); }
 .md a.wl.auto:hover { color: var(--accent-text); }
 .md-callout { background: var(--accent-soft); border-radius: var(--r-md); padding: var(--s4) 20px; margin: 0 0 var(--s4); }

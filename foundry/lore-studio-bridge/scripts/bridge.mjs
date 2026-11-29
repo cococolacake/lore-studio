@@ -1,10 +1,11 @@
 // Lore Studio Bridge for Foundry VTT v13-v14. Plain browser APIs only (no jQuery).
 // Sends chat, rolls, combat turns and scene changes to Lore Studio, and creates or updates journal
 // entries that Lore Studio queues (lore pages, player recaps, handouts). From live mode it can roll tables, look up
-// actors and place their tokens, switch scenes and play sounds. The Lore Studio link runs only in one GM browser that opts in;
+// actors and place their tokens, switch scenes and play sounds, and build Fabricate crafting recipes. The Lore Studio link runs only in one GM browser that opts in;
 // scenery.mjs (1920x1080 fit, time of day, crossfades, weather) and soundscape.mjs (scenery sounds) run for everyone.
 import { registerScenerySettings, startScenery, showScenery, isScenery, sceneryInfo } from "./scenery.mjs";
 import { registerSoundscapeSettings, startSoundscape } from "./soundscape.mjs";
+import { fabricateHandlers } from "./fabricate.mjs";
 
 const ID = "lore-studio-bridge";
 const queue = [];
@@ -379,6 +380,7 @@ function featuresOf(actor) {
 }
 
 const handlers = {
+  ...fabricateHandlers,
   async roll_table(a) {
     const t = game.tables.get(a.id) || game.tables.getName(a.name);
     if (!t) throw new Error("That roll table isn't in this world.");
