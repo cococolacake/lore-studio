@@ -158,6 +158,21 @@ await page.getByRole("button", { name: "Crafting recipes" }).click();
 await page.getByRole("button", { name: "Save" }).click();
 await page.waitForTimeout(500);
 if ((await call("lore_page", "More Recipes")).meta.type !== "recipes") errors.push("The Kind of page switch didn't save the page as a recipe page");
+// the recipe form adds a recipe and saves it as Markdown
+await page.evaluate(() => window.ctx.go("lore", { id: "Crafting", edit: true }));
+await page.waitForTimeout(600);
+if ((await page.$$(".recipe-edit")).length !== 2) errors.push("The recipe form doesn't show the page's two recipes");
+if (!(await page.$('.recipe-form datalist option[value="Stick"]'))) errors.push("The recipe form doesn't suggest names already on the page");
+await page.getByRole("button", { name: "Add recipe" }).click();
+const rope = page.locator(".recipe-edit").nth(2);
+await rope.getByLabel("Recipe name").fill("Rope");
+await rope.locator(".recipe-amount").nth(0).getByPlaceholder("Name").fill("Rope");
+await rope.locator(".recipe-amount").nth(1).getByLabel("Needs quantity").fill("3");
+await rope.locator(".recipe-amount").nth(1).getByPlaceholder("Name").fill("Hemp");
+await page.getByRole("button", { name: "Save" }).click();
+await page.waitForTimeout(600);
+const saved = (await call("lore_page", "Crafting")).body;
+if (!saved.includes("## Rope\nMakes: 1 Rope\nNeeds: 3 Hemp") || !saved.includes("## Potion of Healing\nMakes: 1 Potion of Healing")) errors.push(`The recipe form saved the wrong Markdown: ${JSON.stringify(saved)}`);
 // A CSS theme's category colours reach colours the app picks itself, like the encounter difficulty bar (#73)
 await call("party_save", { character: "Kai", player: "Bo", level: 1 });   // the meter needs party levels
 await call("add_css_theme", "Cats", ":root { --corner-shape: bevel; --cat-1: rgb(1, 1, 1); --cat-2: rgb(2, 2, 2); --cat-3: rgb(3, 3, 3); --cat-4: rgb(4, 4, 4); } html[data-style][data-family][data-base] { --bg: rgb(5, 5, 5); --bg2: rgb(5, 5, 5); }");

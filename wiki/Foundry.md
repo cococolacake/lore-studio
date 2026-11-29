@@ -30,7 +30,9 @@ These need version 0.12.0 or newer of the Lore Studio Bridge module. Update it i
 
 With the [Fabricate](https://foundryvtt.com/packages/fabricate) module, Lore Studio can send a whole page of crafting recipes to Foundry at once. It needs version 0.17.0 or newer of the Lore Studio Bridge module.
 
-In a lore page's editor, set **Kind of page** to **Crafting recipes** (it saves as `type: recipes` in the page's header). Then start each recipe with a `##` heading:
+In a lore page's editor, set **Kind of page** to **Crafting recipes** (it saves as `type: recipes` in the page's header). The editor then shows a form: one card per recipe with its Makes, Needs, Tools, Check and description, and buttons to add, duplicate, move and delete recipes. Name boxes suggest names from your other recipes, and from Foundry's items while Foundry is connected. Once the page has been sent to Fabricate, **Check** lists that crafting system's difficulty tiers.
+
+Switch **Edit as** to **Markdown** to write the page by hand. Each recipe starts with a `##` heading:
 
 ```markdown
 ---
@@ -47,9 +49,11 @@ A red potion that John Doe the human fighter swears by.
 ```
 
 - **Makes** and **Needs** are lists separated by commas, each a number and a name. Leave the number out for 1.
+- A name with a comma in it is written with `\,`, like `1 Salt\, Coarse`. The form does this for you.
 - A **Needs** entry named after a currency unit (`gp`, `sp`...) is a coin cost. It uses the units set up in Fabricate under Rules & Resources, and the crafting system needs its Currency option on.
 - **Tools** and **Check** are optional. In Fabricate the check's skill and roll belong to the crafting system, so **Check** names one of the system's difficulty tiers.
 - Any other text under a recipe is its description.
+- Saving from the form writes every recipe in this layout, so `makes: 3x Torch` becomes `Makes: 3 Torch`.
 
 Click **Send to Fabricate** on the page and pick a crafting system (it's remembered for that page). Lore Studio looks for an item with each name, first in the world and then in your compendiums, and shows what it found:
 

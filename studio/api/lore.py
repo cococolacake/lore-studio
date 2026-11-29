@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from .. import banners, playersite, maps
+from .. import banners, playersite, maps, recipes
 from ..util import Task, open_in_explorer
 
 
@@ -14,6 +14,15 @@ class LoreApi:
 
     def lore_page(self, pid):
         return self._camp().read_page(pid)
+
+    def recipe_form(self, body):
+        return recipes.parse_page(body)
+
+    def recipe_markdown(self, page):
+        return recipes.dump(page)
+
+    def recipe_names(self):
+        return recipes.names_in(self._camp())
 
     def save_export_image(self, name, data_url):
         """Save a picture the app drew (the graph, say) as a PNG in the campaign's exports folder. Returns its path."""
