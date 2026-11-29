@@ -46,17 +46,30 @@ async function allItems() {
   return out;
 }
 
+// Grouped by name once, so a page with hundreds of names doesn't scan every compendium item for each one.
+function byName(list, nameOf) {
+  const map = new Map();
+  for (const x of list) {
+    const key = norm(nameOf(x));
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(x);
+  }
+  return map;
+}
+
 function lookup(names, library, pool) {
+  const lib = byName(library, (x) => x.name || x.label);
+  const items = byName(pool, (x) => x.name);
   const out = {};
   for (const name of names) {
     const want = norm(name);
     const seen = new Set();
     const found = [];
-    for (const c of library.filter((x) => norm(x.name || x.label) === want)) {
+    for (const c of lib.get(want) || []) {
       const uuid = sources(c)[0];
       if (uuid && !seen.has(uuid)) { seen.add(uuid); found.push({ uuid, name: c.name || c.label, img: c.img, source: "Already in this crafting system", component: true }); }
     }
-    for (const i of pool.filter((x) => norm(x.name) === want)) if (!seen.has(i.uuid)) { seen.add(i.uuid); found.push(i); }
+    for (const i of items.get(want) || []) if (!seen.has(i.uuid)) { seen.add(i.uuid); found.push(i); }
     out[name] = found;
   }
   return out;
@@ -105,25 +118,29 @@ export const fabricateHandlers = {
     system(systems, a.system);
     const made = { items: {}, tools: {} };
 
-    // names picked as "create": a plain item each, shared by the ingredient and tool that use the same name
+    // names picked as "create": a plain item each, shared by the ingredient and tool that use the same name, made in one call
     const created = {};
-    const toCreate = [...Object.entries(a.items || {}), ...Object.entries(a.tools || {})].filter(([, uuid]) => !uuid).map(([n]) => n);
+    const toCreate = [...new Set([...Object.entries(a.items || {}), ...Object.entries(a.tools || {})]
+      .filter(([, uuid]) => !uuid).map(([n]) => n))].filter((n, i, all) => all.findIndex((m) => norm(m) === norm(n)) === i);
     if (toCreate.length) {
       const folder = await itemFolder();
-      for (const name of new Set(toCreate)) {
-        if (created[norm(name)]) continue;
-        const item = await Item.create({ name, type: plainItemType(), folder: folder?.id });
-        created[norm(name)] = item.uuid;
-      }
+      const docs = await Item.createDocuments(toCreate.map((name) => ({ name, type: plainItemType(), folder: folder?.id })));
+      docs.forEach((doc, i) => { created[norm(toCreate[i])] = doc.uuid; });
     }
 
+    // components are saved once at the end, as Fabricate's batch import does
     const componentOf = {};
+    const registrations = [];
+    const held = systems.getComponentsForSystem(a.system);
     for (const [name, picked] of Object.entries(a.items || {})) {
       const uuid = picked || created[norm(name)];
-      const have = systems.getComponentsForSystem(a.system).find((c) => sources(c).includes(uuid));
-      componentOf[name] = have ? have.id : (await systems.addItemFromUuid(a.system, uuid)).item.id;
+      const have = held.find((c) => sources(c).includes(uuid));
+      componentOf[name] = have ? have.id : (await systems.addItemFromUuid(a.system, uuid, { persist: false, registrations })).item.id;
       made.items[name] = uuid;
     }
+    await systems.save();
+    await systems.flushWorldComponentRegistrations(registrations);
+
     const toolOf = {};
     for (const [name, picked] of Object.entries(a.tools || {})) {
       const uuid = picked || created[norm(name)];
@@ -132,6 +149,8 @@ export const fabricateHandlers = {
       made.tools[name] = uuid;
     }
 
+    // one importRecipes call saves every recipe in a single write; ids are chosen here so new recipes can be found again
+    const batch = [];
     const out = [];
     for (const r of a.recipes || []) {
       const data = {
@@ -146,17 +165,16 @@ export const fabricateHandlers = {
           ...r.makeCoins.map((c, i) => ({ id: `coins-result-${i + 1}`, kind: "currency", unit: c.unit, quantity: c.amount })),
         ] }],
       };
-      try {
-        if (r.id && recipes.getRecipe(r.id)) {
-          await recipes.updateRecipe(r.id, data, { notify: false });
-          out.push({ key: r.key, id: r.id, action: "updated" });
-        } else {
-          const rec = await recipes.createRecipe(data, { notify: false });
-          out.push({ key: r.key, id: rec.id, action: "created" });
-        }
-      } catch (e) {
-        out.push({ key: r.key, action: "failed", error: String(e.message || e) });
-      }
+      const existing = r.id && recipes.getRecipe(r.id);
+      // fields set in Fabricate that Lore Studio doesn't manage (category, visibility...) survive a re-send
+      const id = existing ? r.id : foundry.utils.randomID();
+      batch.push({ ...(existing ? existing.toJSON() : {}), ...data, id });
+      out.push({ key: r.key, id, action: existing ? "updated" : "created" });
+    }
+    const { conflicts } = await recipes.importRecipes(batch, true);
+    for (const c of conflicts || []) {
+      const row = out.find((x) => x.id === c.recipeId);
+      if (row) Object.assign(row, { action: "failed", id: undefined, error: (c.errors || []).join(" ") || String(c.reason || "") });
     }
     ui.notifications?.info(`Lore Studio sent ${out.filter((x) => x.action !== "failed").length} recipes to Fabricate.`);
     return { ...made, recipes: out };

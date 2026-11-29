@@ -137,7 +137,7 @@ class FoundryApi:
         tools = list(dict.fromkeys(t for r in found for t in r["tools"]))
         known = recipes.load_state(camp)["picks"].get(system_id, {})
         res = foundry.request("fabricate_resolve", {"system": system_id, "items": items, "tools": tools,
-                                                    "known": list(set(known.values()))}, timeout=60)
+                                                    "known": list(set(known.values()))}, timeout=180)
         units, tiers, ok = res["units"], res["tiers"], res["known"]
 
         rows = []
@@ -196,7 +196,7 @@ class FoundryApi:
                             "tier": (tiers.get(r["check"]) or None) if r["check"] else None})
         if not payload:
             return {"created": 0, "updated": 0, "failed": skipped}
-        res = foundry.request("fabricate_apply", {"system": system_id, "items": items, "tools": tools, "recipes": payload}, timeout=180)
+        res = foundry.request("fabricate_apply", {"system": system_id, "items": items, "tools": tools, "recipes": payload}, timeout=600)
 
         mine = state["picks"].setdefault(system_id, {})
         for kind, done in (("item", res["items"]), ("tool", res["tools"])):
