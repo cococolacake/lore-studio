@@ -23,8 +23,10 @@ if not shutil.which("ffmpeg"):
 
 FAKE = '''
 import numpy as np
+class Word:
+    def __init__(s, a, b, w): s.start, s.end, s.word = a, b, w
 class Seg:
-    def __init__(s, a, b, t): s.start, s.end, s.text = a, b, t
+    def __init__(s, a, b, t): s.start, s.end, s.text, s.words = a, b, t, [Word(a, b, " " + t)]
 class Info:
     def __init__(s, d): s.duration = d
 class WhisperModel:
@@ -87,6 +89,7 @@ def test_worker_run(video, tmp_path, fake_whisper):
     speakers = [s["speaker"] for s in data["segments"]]
     assert speakers[0] == "GM" and speakers[-1] == "Players"          # GM talks first, players later
     assert all("Westmarch" in s["text"] for s in data["segments"])        # glossary reached the model
+    assert not any("words" in s for s in data["segments"])                 # word timings aren't saved
     assert (tmp_path / "out" / "transcript.srt").exists()
 
 

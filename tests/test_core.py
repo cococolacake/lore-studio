@@ -157,6 +157,68 @@ def test_speaker_change_splits_a_line_at_the_word():
     assert assign_speakers([{"start": 1, "end": 3, "speaker": "P", "text": "x"}], turns, "")[0]["speaker"] == "SPEAKER_01"
 
 
+class _Word:
+    def __init__(self, a, b, w):
+        self.start, self.end, self.word = a, b, w
+
+
+class _Seg:
+    def __init__(self, a, b, text, words=(), ratio=1.5, no_speech=0.1, logprob=-0.3):
+        self.start, self.end, self.text = a, b, text
+        self.words = [_Word(*w) for w in words]
+        self.compression_ratio, self.no_speech_prob, self.avg_logprob = ratio, no_speech, logprob
+
+
+class _Pipeline:
+    def __init__(self, segs):
+        self.segs, self.kwargs = segs, None
+
+    def transcribe(self, audio, **kw):
+        self.kwargs = kw
+        return iter(self.segs), None
+
+
+def test_whisper_chunk_becomes_timed_lines():
+    from studio.workers.transcribe import transcribe_audio
+    chunk = _Seg(10, 40, "Hello there. I open the door and look inside.", words=[
+        (10, 10.4, " Hello"), (10.4, 10.9, " there."), (11, 11.3, " I"), (11.3, 11.6, " open"), (11.6, 11.8, " the"),
+        (11.8, 12.2, " door"), (14, 14.2, " and"), (14.2, 14.5, " look"), (14.5, 15, " inside.")])
+    pipe = _Pipeline([chunk])
+    out = transcribe_audio(pipe, None, {}, "Jane", 0, 40)
+    assert [(s["start"], s["end"], s["text"]) for s in out] == [
+        (10, 10.9, "Hello there."), (11, 12.2, "I open the door"), (14, 15, "and look inside.")]
+    assert pipe.kwargs["word_timestamps"] is True and pipe.kwargs["vad_parameters"]["threshold"] == 0.6
+
+
+def test_whisper_loops_and_silence_are_dropped():
+    from studio.workers.transcribe import transcribe_audio
+    talk = [(60, 60.3, " I"), (60.3, 60.6, " cast"), (60.6, 61, " shield.")]
+    thumps = [(61 + i / 10, 61.05 + i / 10, " thump") for i in range(40)]
+    segs = [_Seg(0, 30, "thump " * 40, ratio=9.0),                                     # all loop
+            _Seg(30, 60, "Eldoria Westmarch Doe", no_speech=0.9, logprob=-1.4),         # hints read out in silence
+            _Seg(60, 66, "I cast shield. " + "thump " * 40, words=talk + thumps, ratio=6.0),  # real talk, then a loop
+            _Seg(66, 68, "I roll for initiative.", no_speech=0.9, logprob=-0.2)]        # quiet but confident: real
+    pipe = _Pipeline(segs)
+    out = transcribe_audio(pipe, None, {}, "Jane", 0, 68)
+    assert [s["text"] for s in out] == ["I cast shield.", "I roll for initiative."]
+    assert out[0]["end"] == 61
+    assert pipe.kwargs["beam_size"] == 5 and pipe.kwargs["vad_parameters"]["min_speech_duration_ms"] == 250
+
+
+def test_repeated_phrases_collapse():
+    from studio.workers.transcribe import collapse_repeats, split_lines
+    assert collapse_repeats("thump thump thump thump".split()) == ["thump"]
+    said = "I'm sorry, I was going to... Thanks, my bad. " * 4 + "Anyway."
+    assert " ".join(collapse_repeats(said.split())) == "I'm sorry, I was going to... Thanks, my bad. Anyway."
+    assert collapse_repeats("no no I mean yes".split()) == "no no I mean yes".split()
+    assert collapse_repeats("x x x y x x x y x x x y".split()) == ["x", "y"]
+    assert collapse_repeats("go go go now".split(), keep=0) == ["now"]
+    words = [(0, .2, " Hi"), (.2, .4, " hi"), (.4, .6, " Hi!"), (.6, 1, " there")]
+    assert collapse_repeats(words, key=lambda w: w[2]) == [(.4, .6, " Hi!"), (.6, 1, " there")]
+    quoted = [(0, .5, ' "Stop."'), (.6, 1, " Okay")]
+    assert len(split_lines(quoted)) == 2
+
+
 def test_before_session_checklist(tmp_path, monkeypatch):
     monkeypatch.setenv("LORE_STUDIO_HOME", str(tmp_path / "home"))
     from studio import api as api_mod
