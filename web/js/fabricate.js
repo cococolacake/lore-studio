@@ -1,6 +1,6 @@
 // Recipe pages (type: recipes): their cards in the reader, and sending them to Fabricate in Foundry with a review screen.
 import { api } from "./api.js";
-import { h, chip, clear, modal, toast, toastError } from "./dom.js";
+import { h, btn, chip, clear, modal, toast, toastError } from "./dom.js";
 import { icon } from "./icons.js";
 
 export const isRecipePage = (meta) => String(meta.type || "").trim().toLowerCase() === "recipes";
@@ -143,4 +143,98 @@ function summary(res, systemName) {
     parts.length ? h("p.muted", { style: { margin: 0 } }, parts.join(", ") + ".") : null,
     h("div.fab-list", res.failed.map((f) => h("div.fab-row", h("div.fab-name", f.name), h("div.small", f.error))))),
   [{ label: "OK", kind: "primary", value: true }]);
+}
+
+// ---- the recipe form in the page editor -----------------------------------------------------------------
+
+/** Name suggestions and the page's difficulty tiers. Foundry only adds to them, so the form works offline too. */
+export async function recipeFormExtras(meta) {
+  const names = await api.recipe_names().catch(() => []);
+  let tiers = [];
+  if (meta["fabricate-system"] && (await api.foundry_status().catch(() => ({}))).connected) {
+    const systems = await api.fabricate_systems().catch(() => []);
+    tiers = systems.find((s) => s.id === meta["fabricate-system"])?.tiers || [];
+  }
+  return { names, tiers };
+}
+
+let listId = 0;
+
+/** Edits `page` ({intro, recipes}) in place and calls onChange after every edit. */
+export function recipeForm(page, { names, tiers, onChange }) {
+  const list = h("datalist", { id: `recipe-names-${++listId}` }, names.map((n) => h("option", { value: n })));
+  const known = new Set(names);
+  let searchTimer = null;
+  const lookUp = (text) => {
+    clearTimeout(searchTimer);
+    if (text.trim().length < 2) return;
+    searchTimer = setTimeout(async () => {
+      const found = await api.fabricate_search(text).catch(() => []);
+      for (const item of found) if (!known.has(item.name)) { known.add(item.name); list.append(h("option", { value: item.name })); }
+    }, 400);
+  };
+  const nameInput = (value, set, placeholder) => h("input.input", { value, placeholder, list: list.id,
+    oninput: (e) => { set(e.target.value); onChange(); lookUp(e.target.value); } });
+
+  const root = h("div.stack.recipe-form");
+  const redraw = () => { clear(root, list, intro, page.recipes.map(recipeCard), btn("Add recipe", { icon: "plus", onclick: () => {
+    page.recipes.push({ name: "", makes: [{ qty: 1, name: "" }], needs: [{ qty: 1, name: "" }], tools: [], check: "", description: "" });
+    onChange(); redraw(); root.querySelectorAll(".recipe-edit .recipe-name")[page.recipes.length - 1]?.focus();
+  } })); };
+  const changed = () => { onChange(); redraw(); };
+
+  const intro = h("div.field", h("label", "Page text"),
+    h("textarea.input", { rows: 3, value: page.intro, oninput: (e) => { page.intro = e.target.value; onChange(); } }));
+
+  function amounts(label, rows) {
+    return h("div.field", h("label", label),
+      h("div.stack.sm",
+        rows.map((row, i) => h("div.recipe-amount",
+          h("input.input", { type: "number", min: 1, value: row.qty, "aria-label": `${label} quantity`,
+            oninput: (e) => { row.qty = Math.max(1, Number(e.target.value) || 1); onChange(); } }),
+          nameInput(row.name, (v) => { row.name = v; }, "Name"),
+          btn("", { icon: "x", kind: "ghost", size: "sm", title: `Remove from ${label}`, onclick: () => { rows.splice(i, 1); changed(); } }))),
+        h("div", btn("Add", { icon: "plus", kind: "ghost", size: "sm", onclick: () => { rows.push({ qty: 1, name: "" }); changed(); } }))));
+  }
+
+  function tools(r) {
+    return h("div.field", h("label", "Tools"),
+      h("div.stack.sm",
+        r.tools.map((tool, i) => h("div.recipe-tool",
+          nameInput(tool, (v) => { r.tools[i] = v; }, "Tool"),
+          btn("", { icon: "x", kind: "ghost", size: "sm", title: "Remove tool", onclick: () => { r.tools.splice(i, 1); changed(); } }))),
+        h("div", btn("Add", { icon: "plus", kind: "ghost", size: "sm", onclick: () => { r.tools.push(""); changed(); } }))));
+  }
+
+  function check(r) {
+    if (!tiers.length) return h("div.field", h("label", "Check"),
+      h("input.input", { value: r.check, placeholder: "A difficulty tier, like Moderate", oninput: (e) => { r.check = e.target.value; onChange(); } }));
+    const names = tiers.map((t) => t.name);
+    const sel = h("select.input", { onchange: (e) => { r.check = e.target.value; onChange(); } },
+      h("option", { value: "" }, "No check"),
+      r.check && !names.includes(r.check) ? h("option", { value: r.check }, `${r.check} (not a tier in this system)`) : null,
+      names.map((n) => h("option", { value: n }, n)));
+    sel.value = r.check;
+    return h("div.field", h("label", "Check"), sel);
+  }
+
+  function recipeCard(r, i) {
+    const move = (to) => { page.recipes.splice(to, 0, page.recipes.splice(i, 1)[0]); changed(); };
+    return h("section.card.recipe-edit",
+      h("div.row.nowrap",
+        h("input.input.recipe-name", { value: r.name, placeholder: "Recipe name", "aria-label": "Recipe name",
+          oninput: (e) => { r.name = e.target.value; onChange(); } }),
+        btn("", { icon: "dup", kind: "ghost", size: "sm", title: "Duplicate", onclick: () => { page.recipes.splice(i + 1, 0, structuredClone(r)); changed(); } }),
+        btn("", { icon: "up", kind: "ghost", size: "sm", title: "Move up", disabled: i === 0, onclick: () => move(i - 1) }),
+        btn("", { icon: "down", kind: "ghost", size: "sm", title: "Move down", disabled: i === page.recipes.length - 1, onclick: () => move(i + 1) }),
+        btn("", { icon: "trash", kind: "ghost danger", size: "sm", title: "Delete recipe", onclick: () => { page.recipes.splice(i, 1); changed(); } })),
+      amounts("Makes", r.makes),
+      amounts("Needs", r.needs),
+      h("div.grid.c2", tools(r), check(r)),
+      h("div.field", h("label", "Description"),
+        h("textarea.input", { rows: 2, value: r.description, oninput: (e) => { r.description = e.target.value; onChange(); } })));
+  }
+
+  redraw();
+  return root;
 }

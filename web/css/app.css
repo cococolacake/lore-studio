@@ -726,6 +726,10 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px var(--s2); border-
 .fab-list { display: flex; flex-direction: column; gap: var(--s2); }
 .fab-row { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: var(--s3); align-items: center; }
 .fab-name { display: flex; gap: var(--s2); align-items: center; font-weight: 500; }
+.recipe-edit { display: flex; flex-direction: column; gap: var(--s3); }
+.recipe-edit .recipe-name { font-weight: 600; }
+.recipe-amount { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: var(--s2); align-items: center; }
+.recipe-tool { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: center; }
 .md a.wl.auto { color: inherit; border-bottom-color: color-mix(in srgb, var(--accent-text) 55%, transparent); }
 .md a.wl.auto:hover { color: var(--accent-text); }
 .md-callout { background: var(--accent-soft); border-radius: var(--r-md); padding: var(--s4) 20px; margin: 0 0 var(--s4); }

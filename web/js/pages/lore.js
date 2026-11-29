@@ -9,7 +9,7 @@ import { boardsCard } from "./boards.js";
 import { seg } from "../components.js";
 import { render } from "../markdown.js";
 import { REL, relInfo } from "../relations.js";
-import { isRecipePage, recipeCards, recipeMarkdown, sendRecipes } from "../fabricate.js";
+import { isRecipePage, recipeCards, recipeForm, recipeFormExtras, recipeMarkdown, sendRecipes } from "../fabricate.js";
 
 export default {
   id: "lore", label: "Lore", icon: "book",
@@ -243,12 +243,38 @@ async function editor(ctx, root, page) {
   let t = null;
   ta.addEventListener("input", () => { dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); suggest(); });
   refresh();
-  kindHelp.hidden = kind !== "recipes";
+
+  // recipe pages edit in a form by default; the Markdown box stays the saved text, rewritten after each form edit
+  let mode = kind === "recipes" ? "form" : "markdown";
+  const formHost = h("div");
+  const mdBox = h("div");
+  const modeHost = h("div.field");
+  const extras = recipeFormExtras(meta);
+  let pending = Promise.resolve();
+  const showForm = async () => {
+    const state = await api.recipe_form(ta.value);
+    const { names, tiers } = await extras;
+    clear(formHost, recipeForm(state, { names, tiers, onChange: () => {
+      dirty = true;
+      const snapshot = structuredClone(state);
+      pending = pending.then(() => api.recipe_markdown(snapshot)).then((md) => { ta.value = md; refresh(); }).catch(toastError);
+    } }));
+  };
+  const layout = async () => {
+    const form = kind === "recipes" && mode === "form";
+    if (form) await showForm();
+    formHost.style.display = form ? "" : "none";
+    mdBox.style.display = form ? "none" : "";
+    kindHelp.hidden = !(kind === "recipes" && !form);
+    clear(modeHost, kind === "recipes" ? [h("label", "Edit as"),
+      seg([["form", "Form", "list"], ["markdown", "Markdown", "file"]], mode, async (v) => { await pending; mode = v; layout(); })] : null);
+  };
 
   const save = async () => {
     const out = { ...meta, title: title.value.trim() || meta.title, tags: asList(tags.value).map((x) => x.replace(/^#/, "").toLowerCase().replace(/\s+/g, "-")),
       aliases: asList(aliases.value), visibility: visibility === "gm" ? "gm" : "", type: kind === "recipes" ? "recipes" : isRecipePage(meta) ? "" : meta.type };
     try {
+      await pending;
       await api.save_page(page.id, out, ta.value, page.mtime);
       dirty = false;
       ctx.links = null;
@@ -316,13 +342,15 @@ async function editor(ctx, root, page) {
       h("div.grid.c2",
         h("div.field", h("label", "Kind of page"),
           seg([["page", "Lore", "book"], ["recipes", "Crafting recipes", "box"]], kind, (v) => {
-            kind = v; dirty = true; kindHelp.hidden = v !== "recipes"; refresh();
-          }), kindHelp)))),
+            kind = v; dirty = true; mode = v === "recipes" ? "form" : "markdown"; refresh(); layout();
+          }), kindHelp), modeHost))),
     h("div.editor-split",
-      h("div.editor-wrap", ta, pop,
-        h("p.tiny.faint", { style: { margin: "var(--s2) 0 0" } }, "Markdown. [[Page name]] links a page · :::gm … ::: hides a block from players · {{children}} lists subpages · Ctrl+S saves.")),
+      h("div.editor-wrap", formHost, clear(mdBox, ta, pop,
+        h("p.tiny.faint", { style: { margin: "var(--s2) 0 0" } }, "Markdown. [[Page name]] links a page · :::gm … ::: hides a block from players · {{children}} lists subpages · Ctrl+S saves."))),
       h("div.card.article.editor-preview-card", h("div.card-head", h("h2.card-title", "Preview")), preview)));
-  ta.focus();
+  formHost.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
+  await layout();
+  if (mode === "markdown") ta.focus();
 }
 
 // ---- scenery: show the players this place in Foundry ---------------------------------------

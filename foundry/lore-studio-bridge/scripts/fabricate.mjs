@@ -74,7 +74,7 @@ function plainItemType() {
 
 export const fabricateHandlers = {
   async fabricate_systems() {
-    return api().systems.getSystems().map((s) => ({ id: s.id, name: s.name || s.id }));
+    return api().systems.getSystems().map((s) => ({ id: s.id, name: s.name || s.id, tiers: tiers(s) }));
   },
 
   async fabricate_search(a) {
