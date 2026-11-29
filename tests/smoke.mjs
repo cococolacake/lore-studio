@@ -45,7 +45,7 @@ for (const [id, params] of routes) {
   const skip = await page.evaluate(() => {
     let last = 1;
     for (const el of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-      if (!el.offsetParent || el.closest(".md, iframe")) continue;
+      if (!el.offsetParent || el.closest(".md")) continue;
       const n = Number(el.tagName[1]);
       if (n > last + 1) return `${el.tagName} "${el.textContent.trim().slice(0, 40)}"`;
       last = n;
