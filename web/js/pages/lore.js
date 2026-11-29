@@ -9,6 +9,7 @@ import { boardsCard } from "./boards.js";
 import { seg } from "../components.js";
 import { render } from "../markdown.js";
 import { REL, relInfo } from "../relations.js";
+import { isRecipePage, recipeCards, recipeMarkdown, sendRecipes } from "../fabricate.js";
 
 export default {
   id: "lore", label: "Lore", icon: "book",
@@ -91,6 +92,7 @@ async function pageView(ctx, root, id, params) {
   const meta = page.meta;
   const tags = asList(meta.tags);
   const aliases = asList(meta.aliases);
+  const recipes = isRecipePage(meta);
 
   const head = h("header.page-head", { class: meta.banner ? "with-banner" : "" },
     meta.banner ? bannerEl(ctx, id, meta) : null,
@@ -110,6 +112,7 @@ async function pageView(ctx, root, id, params) {
             onclick: () => showScenery(ctx, id, meta) }),
           btn("", { icon: "dice", title: meta.visibility === "gm" ? "Send to Foundry as a GM-only journal" : "Send to Foundry as a player journal",
             onclick: () => sendToFoundry(() => api.foundry_send_page(id, meta.visibility !== "gm"), "Page") }),
+          recipes && !playerView ? btn("Send to Fabricate", { icon: "box", onclick: () => sendRecipes(ctx, id, meta) }) : null,
           btn("", { icon: "plus", title: "Add a subpage", onclick: () => newPage(ctx, id) }))),
       h("div.row.page-chips",
         meta.visibility === "gm" ? chip("GM only", "warn", "lock") : null,
@@ -122,7 +125,8 @@ async function pageView(ctx, root, id, params) {
         playerView ? null : suggestedChips(ctx, id, params.sugg),
         aliases.length ? h("span.small.faint", "Also called " + aliases.join(", ")) : null)));
 
-  const article = render(page.body, { autoLink: true, linkNames: names, selfId: id, playerView });
+  const article = render(recipes ? recipeMarkdown(page.body) : page.body, { autoLink: true, linkNames: names, selfId: id, playerView });
+  if (recipes) recipeCards(article);
   if (!page.body.trim()) {
     // an empty page that has its own map (a region's page, say) shows the map instead of "This page is empty"
     const own = (await api.maps().catch(() => [])).filter((m) => m.page === id);
@@ -228,19 +232,22 @@ async function editor(ctx, root, page) {
   const tags = h("input.input", { value: asList(meta.tags).join(", "), placeholder: "character, westmarch" });
   const aliases = h("input.input", { value: asList(meta.aliases).join(", "), placeholder: "Other names people use" });
   let visibility = meta.visibility === "gm" ? "gm" : "players";
+  let kind = isRecipePage(meta) ? "recipes" : "page";
   const ta = h("textarea.input.editor", { value: page.body, spellcheck: true });
   const preview = h("div.editor-preview");
   const titles = await api.page_titles();
   let dirty = false;
 
-  const refresh = () => clear(preview, render(ta.value, { selfId: page.id }));
+  const refresh = () => clear(preview, kind === "recipes" ? recipeCards(render(recipeMarkdown(ta.value), { selfId: page.id })) : render(ta.value, { selfId: page.id }));
+  const kindHelp = h("div.help", "Start each recipe with ## and its name, then Makes:, Needs:, Tools: and Check: lines.");
   let t = null;
   ta.addEventListener("input", () => { dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); suggest(); });
   refresh();
+  kindHelp.hidden = kind !== "recipes";
 
   const save = async () => {
     const out = { ...meta, title: title.value.trim() || meta.title, tags: asList(tags.value).map((x) => x.replace(/^#/, "").toLowerCase().replace(/\s+/g, "-")),
-      aliases: asList(aliases.value), visibility: visibility === "gm" ? "gm" : "" };
+      aliases: asList(aliases.value), visibility: visibility === "gm" ? "gm" : "", type: kind === "recipes" ? "recipes" : isRecipePage(meta) ? "" : meta.type };
     try {
       await api.save_page(page.id, out, ta.value, page.mtime);
       dirty = false;
@@ -305,7 +312,12 @@ async function editor(ctx, root, page) {
         h("div.field", h("label", "Who can see it"), seg([["players", "Players", "eye"], ["gm", "GM only", "lock"]], visibility, (v) => { visibility = v; dirty = true; }))),
       h("div.grid.c2",
         h("div.field", h("label", "Tags"), tags, h("div.help", "Comma-separated. Search them with #tag.")),
-        h("div.field", h("label", "Also known as"), aliases, h("div.help", "Aliases also count as mentions of this page."))))),
+        h("div.field", h("label", "Also known as"), aliases, h("div.help", "Aliases also count as mentions of this page."))),
+      h("div.grid.c2",
+        h("div.field", h("label", "Kind of page"),
+          seg([["page", "Lore", "book"], ["recipes", "Crafting recipes", "box"]], kind, (v) => {
+            kind = v; dirty = true; kindHelp.hidden = v !== "recipes"; refresh();
+          }), kindHelp)))),
     h("div.editor-split",
       h("div.editor-wrap", ta, pop,
         h("p.tiny.faint", { style: { margin: "var(--s2) 0 0" } }, "Markdown. [[Page name]] links a page · :::gm … ::: hides a block from players · {{children}} lists subpages · Ctrl+S saves.")),

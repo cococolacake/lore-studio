@@ -1,0 +1,156 @@
+"""Recipe pages: parsing, matching names for the review screen, and sending them to Fabricate (Foundry faked)."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from studio import recipes  # noqa: E402
+
+PAGE = """Recipes John Doe the human fighter keeps in his pack.
+
+## Potion of Healing
+Makes: 1 Potion of Healing
+Needs: 2 Healing Herb, 1 empty vial, 25 gp
+Tools: Alchemist's Supplies
+Check: Moderate
+
+A red potion.
+
+## Torch Bundle
+makes: 3x Torch
+needs: Stick, 2 Oil Flask
+
+## Unfinished Idea
+Needs: 1 Stick
+"""
+
+UNITS = [{"id": "gp-unit", "names": ["gp-unit", "gp", "Gold"]}]
+
+
+def test_parse():
+    rs = recipes.parse(PAGE)
+    assert [r["name"] for r in rs] == ["Potion of Healing", "Torch Bundle", "Unfinished Idea"]
+    potion, torch, idea = rs
+    assert potion["makes"] == [{"qty": 1, "name": "Potion of Healing"}]
+    assert potion["needs"] == [{"qty": 2, "name": "Healing Herb"}, {"qty": 1, "name": "empty vial"}, {"qty": 25, "name": "gp"}]
+    assert potion["tools"] == ["Alchemist's Supplies"] and potion["check"] == "Moderate"
+    assert potion["description"] == "A red potion."
+    assert torch["makes"] == [{"qty": 3, "name": "Torch"}]
+    assert torch["needs"] == [{"qty": 1, "name": "Stick"}, {"qty": 2, "name": "Oil Flask"}]
+    assert idea["makes"] == []
+
+
+def test_currency_split():
+    potion = recipes.parse(PAGE)[0]
+    items, coins, missing = recipes.split_coins(potion["needs"], UNITS)
+    assert [i["name"] for i in items] == ["Healing Herb", "empty vial"]
+    assert coins == [{"unit": "gp-unit", "amount": 25}] and missing == []
+    assert recipes.split_coins(potion["needs"], [])[2] == ["gp"]
+
+
+def test_tier_match():
+    tiers = [{"id": "t1", "name": "Easy"}, {"id": "t2", "name": "Moderate"}]
+    assert recipes.match_tier("moderate", tiers) == "t2"
+    assert recipes.match_tier("Hard", tiers) is None
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.setenv("LORE_STUDIO_HOME", str(tmp_path / "home"))
+    from studio import api as api_mod, campaign, foundry
+    camp = campaign.create(tmp_path / "Camp", "Demo")
+    camp.write_page("crafting", {"title": "Crafting", "type": "recipes"}, PAGE)
+    a = api_mod.Api()
+    a._campaign = camp
+    calls = []
+
+    def fake(kind, args=None, timeout=15):
+        calls.append((kind, args))
+        if kind == "fabricate_resolve":
+            herb = {"uuid": "Item.herb", "name": "Healing Herb", "source": "Already in this crafting system", "component": True}
+            known = {u: {"uuid": u, "name": "Remembered", "source": "World"} for u in args["known"]}
+            return {"system": {"id": "alch", "name": "Alchemy"}, "units": UNITS,
+                    "tiers": [{"id": "t2", "name": "Moderate"}], "known": known,
+                    "items": {"Healing Herb": [herb, {"uuid": "Compendium.x.Item.h", "name": "Healing Herb", "source": "Pack"}],
+                              "Potion of Healing": [{"uuid": "Item.potion", "name": "Potion of Healing", "source": "World"}],
+                              "Torch": [{"uuid": "Item.t1", "name": "Torch", "source": "World"}, {"uuid": "Item.t2", "name": "Torch", "source": "Pack"}]},
+                    "tools": {}}
+        if kind == "fabricate_apply":
+            return {"items": {n: u or f"Item.new-{n}" for n, u in args["items"].items()},
+                    "tools": {n: u or f"Item.new-{n}" for n, u in args["tools"].items()},
+                    "recipes": [{"key": r["key"], "id": r["id"] or f"rec-{i}", "action": "updated" if r["id"] else "created"}
+                                for i, r in enumerate(args["recipes"])]}
+        raise AssertionError(kind)
+
+    monkeypatch.setattr(foundry, "request", fake)
+    return a, camp, calls
+
+
+def test_prepare(app):
+    a, camp, calls = app
+    data = a.fabricate_prepare("crafting", "alch")
+    assert camp.read_page("crafting")["meta"]["fabricate-system"] == "alch"
+    rows = {r["name"]: r for r in data["rows"]}
+    assert "gp" not in rows                                     # a currency unit, not an item
+    assert rows["Healing Herb"]["pick"] == "Item.herb"          # the component already in the system wins
+    assert rows["Potion of Healing"]["pick"] == "Item.potion"   # the only match
+    assert rows["Torch"]["pick"] is None                        # two matches: the GM picks
+    assert rows["Stick"]["candidates"] == [] and rows["Stick"]["pick"] is None
+    assert rows["Alchemist's Supplies"]["kind"] == "tool"
+    assert data["checks"] == [{"name": "Moderate", "tier": "t2"}]
+    assert data["problems"] == ["Unfinished Idea has no Makes line, so it can't be sent."]
+
+
+def test_send_then_resend_updates(app):
+    a, camp, calls = app
+    data = a.fabricate_prepare("crafting", "alch")
+    picks = {r["key"]: r["pick"] or "create" for r in data["rows"]}
+    picks["item:torch"] = "Item.t2"
+    res = a.fabricate_send("crafting", "alch", picks, {"Moderate": "t2"}, data["units"])
+    assert res["created"] == 2 and res["updated"] == 0
+    assert res["failed"] == [{"name": "Unfinished Idea", "error": "It has no Makes line."}]
+
+    sent = calls[-1][1]
+    potion = sent["recipes"][0]
+    assert potion["coins"] == [{"unit": "gp-unit", "amount": 25}] and potion["tier"] == "t2"
+    assert [n["name"] for n in potion["needs"]] == ["Healing Herb", "empty vial"]
+    assert sent["items"]["Stick"] is None and sent["items"]["Torch"] == "Item.t2"
+
+    # the second time, every pick is remembered and the recipes are updated, not duplicated
+    again = a.fabricate_prepare("crafting", "alch")
+    rows = {r["name"]: r for r in again["rows"]}
+    assert rows["Torch"]["pick"] == "Item.t2" and rows["Stick"]["pick"] == "Item.new-Stick"
+    picks = {r["key"]: r["pick"] for r in again["rows"]}
+    res = a.fabricate_send("crafting", "alch", picks, {"Moderate": "t2"}, again["units"])
+    assert res["updated"] == 2 and res["created"] == 0
+    assert calls[-1][1]["recipes"][0]["id"] == "rec-0"
+
+
+def test_send_needs_every_pick(app):
+    a, _, _ = app
+    data = a.fabricate_prepare("crafting", "alch")
+    from studio import campaign
+    with pytest.raises(campaign.CampaignError, match="Torch"):
+        a.fabricate_send("crafting", "alch", {r["key"]: r["pick"] or "create" for r in data["rows"] if r["name"] != "Torch"}, {}, data["units"])
+
+
+def test_coins_as_a_result(app):
+    a, camp, calls = app
+    camp.write_page("selling", {"title": "Selling", "type": "recipes"}, "## Sell Herbs\nMakes: 10 gp\nNeeds: 3 Healing Herb\n")
+    data = a.fabricate_prepare("selling", "alch")
+    assert [r["name"] for r in data["rows"]] == ["Healing Herb"]
+    res = a.fabricate_send("selling", "alch", {r["key"]: r["pick"] for r in data["rows"]}, {}, data["units"])
+    assert res["created"] == 1
+    sent = calls[-1][1]["recipes"][0]
+    assert sent["makes"] == [] and sent["makeCoins"] == [{"unit": "gp-unit", "amount": 10}]
+
+
+def test_coin_only_recipe_without_a_unit_is_explained(app):
+    a, camp, calls = app
+    camp.write_page("potions", {"title": "Potions", "type": "recipes"}, "## Potion of Healing\nMakes: 1 Potion of Healing\nNeeds: 50 gp\n")
+    data = a.fabricate_prepare("potions", "alch")
+    res = a.fabricate_send("potions", "alch", {r["key"]: r["pick"] for r in data["rows"]}, {}, [])
+    assert res["failed"] == [{"name": "Potion of Healing", "error": "Its only cost is gp, and Fabricate has no currency unit for that yet."}]
+    assert calls[-1][0] == "fabricate_resolve"      # nothing was sent to Foundry

@@ -121,6 +121,43 @@ if (clashes.labels < 6 || clashes.n) errors.push(`Timeline labels overlap: ${JSO
 // the today line sits under the blocks, so it never cuts through a label
 const layers = await page.evaluate(() => [".tl-block", ".tl-now"].map((q) => Number(getComputedStyle(document.querySelector(q)).zIndex)));
 if (!(layers[0] > layers[1])) errors.push(`The today line is drawn over timeline labels: ${JSON.stringify(layers)}`);
+// A recipe page shows each recipe as a card, and Send to Fabricate opens the review screen (Fabricate faked)
+await call("new_page", null, "Crafting");
+await call("save_page", "Crafting", { title: "Crafting", type: "recipes" }, "## Potion of Healing\nMakes: 1 Potion of Healing\nNeeds: 2 Healing Herb, 25 gp\nCheck: Moderate\n\n## Torch\nMakes: 1 Torch\nNeeds: 1 Stick\n");
+const fab = {
+  fabricate_systems: [{ id: "alch", name: "Alchemy" }],
+  fabricate_prepare: { system: { id: "alch", name: "Alchemy" }, units: [], tiers: [{ id: "t1", name: "Moderate" }], problems: [],
+    recipes: [{ name: "Potion of Healing", check: "Moderate" }, { name: "Torch", check: "" }], checks: [{ name: "Moderate", tier: "t1" }],
+    rows: [{ key: "item:healing herb", kind: "item", name: "Healing Herb", pick: "Item.h", candidates: [{ uuid: "Item.h", name: "Healing Herb", source: "World" }] },
+      { key: "item:stick", kind: "item", name: "Stick", pick: null, candidates: [] }] },
+  fabricate_send: { created: 2, updated: 0, failed: [] },
+};
+let fabSent = null;
+await page.route("**/api/fabricate_*", (route) => {
+  const name = route.request().url().split("/api/")[1];
+  if (name === "fabricate_send") fabSent = JSON.parse(route.request().postData()).args;
+  route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: fab[name] }) });
+});
+await page.evaluate(() => window.ctx.go("lore", { id: "Crafting" }));
+await page.waitForTimeout(600);
+if ((await page.$$(".recipe-card")).length !== 2) errors.push("The recipe page doesn't show its two recipes as cards");
+await page.getByRole("button", { name: "Send to Fabricate" }).click();
+await page.getByRole("button", { name: "Next" }).click();
+await page.waitForTimeout(400);
+if ((await page.$$(".fab-row")).length !== 3) errors.push("The review screen doesn't list a row per name and per check");
+await page.locator(".fab-row select").nth(1).selectOption("create");
+await page.getByRole("button", { name: "Send", exact: true }).click();
+await page.waitForTimeout(400);
+if (fabSent?.[2]?.["item:stick"] !== "create" || fabSent?.[2]?.["item:healing herb"] !== "Item.h") errors.push(`The review screen sent the wrong picks: ${JSON.stringify(fabSent)}`);
+await page.unroute("**/api/fabricate_*");
+// the editor's Kind of page switch makes a page a recipe page
+await call("new_page", null, "More Recipes");
+await page.evaluate(() => window.ctx.go("lore", { id: "More Recipes", edit: true }));
+await page.waitForTimeout(500);
+await page.getByRole("button", { name: "Crafting recipes" }).click();
+await page.getByRole("button", { name: "Save" }).click();
+await page.waitForTimeout(500);
+if ((await call("lore_page", "More Recipes")).meta.type !== "recipes") errors.push("The Kind of page switch didn't save the page as a recipe page");
 // A CSS theme's category colours reach colours the app picks itself, like the encounter difficulty bar (#73)
 await call("party_save", { character: "Kai", player: "Bo", level: 1 });   // the meter needs party levels
 await call("add_css_theme", "Cats", ":root { --corner-shape: bevel; --cat-1: rgb(1, 1, 1); --cat-2: rgb(2, 2, 2); --cat-3: rgb(3, 3, 3); --cat-4: rgb(4, 4, 4); } html[data-style][data-family][data-base] { --bg: rgb(5, 5, 5); --bg2: rgb(5, 5, 5); }");

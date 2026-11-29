@@ -20,6 +20,7 @@ My Campaign/
       live.json            ticks and quick notes from live mode
       foundry-log.jsonl    rolls, chat and combat from Foundry
   threads.json             loose threads
+  fabricate.json           which Foundry items your recipe names matched, and the recipes sent to Fabricate
   monsters/                your monsters, one .json each
   encounters/              encounters you built
   maps/                    map images and their pins

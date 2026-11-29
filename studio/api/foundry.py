@@ -1,7 +1,7 @@
 """Foundry VTT: the bridge module, sending pages and recaps, live-mode actions and the music downloader."""
 from pathlib import Path
 
-from .. import campaign, foundry, music, settings
+from .. import campaign, foundry, music, recipes, settings
 from ..util import Task, open_in_explorer
 
 
@@ -111,6 +111,106 @@ class FoundryApi:
 
     def foundry_log(self, sid):
         return foundry.read_log(self._camp(), sid, limit=500)
+
+    # ---- Fabricate crafting recipes -----------------------------------------------------------
+
+    def fabricate_systems(self):
+        return foundry.request("fabricate_systems")
+
+    def fabricate_search(self, query):
+        return foundry.request("fabricate_search", {"query": str(query or "").strip()}, timeout=60)
+
+    def _recipe_page(self, pid):
+        camp = self._camp()
+        page = camp.read_page(pid)
+        found = recipes.parse(page["body"])
+        if not found:
+            raise campaign.CampaignError("This page has no recipes yet. Start each recipe with a ## heading.")
+        return camp, page, found
+
+    def fabricate_prepare(self, pid, system_id):
+        """Match every name on a recipe page to Foundry items, for the review screen."""
+        camp, page, found = self._recipe_page(pid)
+        if page["meta"].get("fabricate-system") != system_id:
+            camp.write_page(pid, {**page["meta"], "fabricate-system": system_id}, page["body"])
+        items = list(dict.fromkeys(n["name"] for r in found for n in r["makes"] + r["needs"]))
+        tools = list(dict.fromkeys(t for r in found for t in r["tools"]))
+        known = recipes.load_state(camp)["picks"].get(system_id, {})
+        res = foundry.request("fabricate_resolve", {"system": system_id, "items": items, "tools": tools,
+                                                    "known": list(set(known.values()))}, timeout=60)
+        units, tiers, ok = res["units"], res["tiers"], res["known"]
+
+        rows = []
+        for kind, names in (("item", items), ("tool", tools)):
+            for name in names:
+                if kind == "item" and (recipes.currency_unit(name, units) or name.lower() in recipes.COINS):
+                    continue
+                cands = res["items" if kind == "item" else "tools"].get(name) or []
+                remembered = ok.get(known.get(recipes.pick_key(kind, name)))
+                if remembered and remembered["uuid"] not in {c["uuid"] for c in cands}:
+                    cands = [remembered, *cands]
+                pick = remembered or next((c for c in cands if c.get("component")), None) or (cands[0] if len(cands) == 1 else None)
+                rows.append({"key": recipes.pick_key(kind, name), "kind": kind, "name": name, "candidates": cands,
+                             "pick": pick["uuid"] if pick else None})
+
+        checks = [{"name": c, "tier": recipes.match_tier(c, tiers)} for c in dict.fromkeys(r["check"] for r in found if r["check"])]
+        problems = [f"{r['name']} has no Makes line, so it can't be sent." for r in found if not r["makes"]]
+        coins = sorted({c for r in found for part in ("needs", "makes") for c in recipes.split_coins(r[part], units)[2]})
+        if coins:
+            problems.append(f"Fabricate has no currency unit for {', '.join(coins)}, so those amounts are left out. Add it in Fabricate (Rules & Resources, Currency), "
+                            "and turn on Currency for this crafting system.")
+        return {"system": res["system"], "units": units, "tiers": tiers, "rows": rows, "checks": checks, "problems": problems,
+                "recipes": [{"name": r["name"], "check": r["check"]} for r in found]}
+
+    def fabricate_send(self, pid, system_id, picks, tiers, units):
+        """Create or update the page's recipes in Fabricate. picks: {row key: item uuid or "create"};
+        tiers: {check name: tier id or ""}."""
+        camp, _, found = self._recipe_page(pid)
+        state = recipes.load_state(camp)
+
+        def chosen(kind, name):
+            p = picks.get(recipes.pick_key(kind, name))
+            if not p:
+                raise campaign.CampaignError(f"Pick an item for {name}, or create one.")
+            return None if p == "create" else p
+
+        payload, items, tools, skipped = [], {}, {}, []
+        for r in found:
+            needs, coins, missing = recipes.split_coins(r["needs"], units)
+            makes, make_coins, _ = recipes.split_coins(r["makes"], units)
+            if not r["makes"]:
+                skipped.append({"name": r["name"], "error": "It has no Makes line."})
+                continue
+            if not needs and not coins:
+                why = (f"Its only cost is {', '.join(missing)}, and Fabricate has no currency unit for that yet."
+                       if missing else "It has no Needs line.")
+                skipped.append({"name": r["name"], "error": why})
+                continue
+            for n in makes + needs:
+                items.setdefault(n["name"], chosen("item", n["name"]))
+            for t in r["tools"]:
+                tools.setdefault(t, chosen("tool", t))
+            key = recipes.recipe_key(system_id, pid, r["name"])
+            payload.append({"key": key, "id": state["recipes"].get(key), "name": r["name"], "description": r["description"],
+                            "needs": needs, "coins": coins, "makes": makes, "makeCoins": make_coins, "tools": r["tools"],
+                            "tier": (tiers.get(r["check"]) or None) if r["check"] else None})
+        if not payload:
+            return {"created": 0, "updated": 0, "failed": skipped}
+        res = foundry.request("fabricate_apply", {"system": system_id, "items": items, "tools": tools, "recipes": payload}, timeout=180)
+
+        mine = state["picks"].setdefault(system_id, {})
+        for kind, done in (("item", res["items"]), ("tool", res["tools"])):
+            for name, uuid in done.items():
+                mine[recipes.pick_key(kind, name)] = uuid
+        for r in res["recipes"]:
+            if r.get("id"):
+                state["recipes"][r["key"]] = r["id"]
+        recipes.save_state(camp, state)
+        names = {p["key"]: p["name"] for p in payload}
+        return {"created": sum(r["action"] == "created" for r in res["recipes"]),
+                "updated": sum(r["action"] == "updated" for r in res["recipes"]),
+                "failed": [{"name": names[r["key"]], "error": r.get("error") or ""} for r in res["recipes"] if r["action"] == "failed"]
+                + skipped}
 
     # ---- music downloader ------------------------------------------------------------------------
 
