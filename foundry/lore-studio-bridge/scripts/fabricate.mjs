@@ -36,12 +36,18 @@ function units() {
 const sources = (x) => [x.registeredItemUuid, x.originItemUuid, ...(x.aliasItemUuids || [])].filter(Boolean);
 const norm = (s) => String(s || "").trim().toLowerCase();
 
-// A world item with no description, like the ones "Create a new item" makes. Lore Studio prefers any real item with
-// the same name, such as one imported later with Plutonium.
+const FOLDER = "Lore Studio";
+
+// A "Create a new item" placeholder: an item in the Lore Studio folder with no description. Lore Studio prefers any
+// real item with the same name, such as one imported later with Plutonium. A GM's own items elsewhere never count.
 function isBlank(uuid) {
   const doc = String(uuid).startsWith("Item.") ? game.items.get(uuid.split(".")[1]) : null;
-  return !!doc && !String(doc.system?.description?.value ?? "").replace(/<[^>]*>/g, "").trim();
+  let inFolder = false;
+  for (let f = doc?.folder; f; f = f.folder) if (f.name === FOLDER) { inFolder = true; break; }
+  return inFolder && !String(doc.system?.description?.value ?? "").replace(/<[^>]*>/g, "").trim();
 }
+
+const alive = (uuid) => { try { return !!fromUuidSync(uuid, { strict: false }); } catch { return false; } };
 
 const worldEntry = (i) => {
   const blank = isBlank(i.uuid);
@@ -79,10 +85,11 @@ function lookup(names, library, pool) {
     const found = [];
     for (const c of lib.get(want) || []) {
       // a component whose item was deleted (a blank Lore Studio item replaced by a real one, say) isn't a match any more
-      const uuid = sources(c).find((u) => fromUuidSync(u, { strict: false }));
+      const uuid = sources(c).find(alive);
       if (uuid && !seen.has(uuid)) {
         seen.add(uuid);
-        found.push({ uuid, name: c.name || c.label, img: c.img, source: "Already in this crafting system", component: true, blank: isBlank(uuid) });
+        const blank = isBlank(uuid);
+        found.push({ uuid, name: c.name || c.label, img: c.img, source: blank ? "Already in this crafting system, blank" : "Already in this crafting system", component: true, blank });
       }
     }
     for (const i of items.get(want) || []) if (!seen.has(i.uuid)) { seen.add(i.uuid); found.push(i); }
@@ -92,8 +99,8 @@ function lookup(names, library, pool) {
 }
 
 async function itemFolder() {
-  return game.folders.find((f) => f.type === "Item" && f.name === "Lore Studio")
-    || Folder.create({ name: "Lore Studio", type: "Item", color: "#9381FF" });
+  return game.folders.find((f) => f.type === "Item" && f.name === FOLDER)
+    || Folder.create({ name: FOLDER, type: "Item", color: "#9381FF" });
 }
 
 function plainItemType() {
