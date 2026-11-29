@@ -17,10 +17,6 @@ _KEY = re.compile(r"^(makes|needs|tools|check)[ \t]*:[ \t]*(.*)$", re.I)
 _AMOUNT = re.compile(r"^(\d+)\s*[x×]?\s+(.+)$", re.I)
 
 
-def is_recipe_page(meta):
-    return str(meta.get("type") or "").strip().lower() == "recipes"
-
-
 def _amounts(text):
     out = []
     for part in text.split(","):
@@ -69,10 +65,10 @@ def currency_unit(name, units):
     return None
 
 
-def split_needs(recipe, units):
-    """(item ingredients, currency costs, coin names Fabricate has no unit for)."""
+def split_coins(amounts, units):
+    """(items, coin amounts, coin names Fabricate has no unit for), for a Needs or Makes list."""
     items, coins, missing = [], [], []
-    for n in recipe["needs"]:
+    for n in amounts:
         u = currency_unit(n["name"], units)
         if u:
             coins.append({"unit": u["id"], "amount": n["qty"]})

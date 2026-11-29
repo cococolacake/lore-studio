@@ -155,9 +155,9 @@ class FoundryApi:
 
         checks = [{"name": c, "tier": recipes.match_tier(c, tiers)} for c in dict.fromkeys(r["check"] for r in found if r["check"])]
         problems = [f"{r['name']} has no Makes line, so it can't be sent." for r in found if not r["makes"]]
-        coins = sorted({c for r in found for c in recipes.split_needs(r, units)[2]})
+        coins = sorted({c for r in found for part in ("needs", "makes") for c in recipes.split_coins(r[part], units)[2]})
         if coins:
-            problems.append(f"Fabricate has no currency unit for {', '.join(coins)}, so that cost is left out. Add it in Fabricate (Rules & Resources, Currency), "
+            problems.append(f"Fabricate has no currency unit for {', '.join(coins)}, so those amounts are left out. Add it in Fabricate (Rules & Resources, Currency), "
                             "and turn on Currency for this crafting system.")
         return {"system": res["system"], "units": units, "tiers": tiers, "rows": rows, "checks": checks, "problems": problems,
                 "recipes": [{"name": r["name"], "check": r["check"]} for r in found]}
@@ -177,14 +177,15 @@ class FoundryApi:
         sendable = [r for r in found if r["makes"]]
         payload, items, tools = [], {}, {}
         for r in sendable:
-            needs, coins, _ = recipes.split_needs(r, units)
-            for n in r["makes"] + needs:
+            needs, coins, _ = recipes.split_coins(r["needs"], units)
+            makes, make_coins, _ = recipes.split_coins(r["makes"], units)
+            for n in makes + needs:
                 items.setdefault(n["name"], chosen("item", n["name"]))
             for t in r["tools"]:
                 tools.setdefault(t, chosen("tool", t))
             key = recipes.recipe_key(system_id, pid, r["name"])
             payload.append({"key": key, "id": state["recipes"].get(key), "name": r["name"], "description": r["description"],
-                            "needs": needs, "coins": coins, "makes": r["makes"], "tools": r["tools"],
+                            "needs": needs, "coins": coins, "makes": makes, "makeCoins": make_coins, "tools": r["tools"],
                             "tier": (tiers.get(r["check"]) or None) if r["check"] else None})
         res = foundry.request("fabricate_apply", {"system": system_id, "items": items, "tools": tools, "recipes": payload}, timeout=180)
 

@@ -13,19 +13,23 @@ function system(mgr, id) {
   return sys;
 }
 
-// A recipe picks one of its system's named difficulty tiers; which check holds them follows the resolution mode.
+// A recipe picks one of its system's named difficulty tiers, read from the check slot its resolution mode rolls
+// (Fabricate's CRAFTING_CHECK_SLOTS). Tiers still apply under a dynamic DC: the macro starts from the tier's DC.
+const SLOTS = { simple: "simple", routedByIngredients: "simple", routedByCheck: "routed", iterative: "routed", progressive: "progressive" };
+const ALCHEMY_SLOTS = { simple: "simple", tiered: "routed" };
+
 function tiers(sys) {
-  const check = sys.craftingCheck || {};
-  const list = sys.resolutionMode === "routedByCheck"
-    ? (check.routed?.type === "fixed" ? [] : check.routed?.tiers)
-    : (check.simple?.dcMode === "dynamic" ? [] : check.simple?.tiers);
-  return (list || []).filter((t) => t?.id).map((t) => ({ id: t.id, name: t.name || t.id }));
+  const mode = sys.resolutionMode || "simple";
+  const slot = mode === "alchemy" ? ALCHEMY_SLOTS[sys.alchemy?.checkMode] : SLOTS[mode];
+  const check = slot ? sys.craftingCheck?.[slot] : null;
+  if (!check || (slot === "routed" && check.type === "fixed")) return [];
+  return (check.tiers || []).filter((t) => t?.id).map((t) => ({ id: t.id, name: t.name || t.id }));
 }
 
 function units() {
   let cfg = {};
   try { cfg = game.settings.get("fabricate", "currencyConfig") || {}; } catch {}
-  return (cfg.units || []).filter((u) => u?.id).map((u) => ({ id: u.id, names: [u.id, u.abbreviation, u.label].filter(Boolean) }));
+  return (cfg.units || []).filter((u) => u?.id).map((u) => ({ id: u.id, names: [u.id, u.abbreviation, u.abbr, u.label, u.name].filter(Boolean) }));
 }
 
 const sources = (x) => [x.registeredItemUuid, x.originItemUuid, ...(x.aliasItemUuids || [])].filter(Boolean);
@@ -79,7 +83,8 @@ export const fabricateHandlers = {
   },
 
   async fabricate_resolve(a) {
-    const sys = system(api().systems, a.system);
+    const { systems } = api();
+    const sys = system(systems, a.system);
     const pool = await allItems();
     const known = {};
     for (const uuid of a.known || []) {
@@ -89,8 +94,8 @@ export const fabricateHandlers = {
     return {
       system: { id: sys.id, name: sys.name || sys.id },
       units: units(), tiers: tiers(sys), known,
-      items: lookup(a.items || [], sys.components || [], pool),
-      tools: lookup(a.tools || [], sys.tools || [], pool),
+      items: lookup(a.items || [], systems.getComponentsForSystem(sys.id), pool),
+      tools: lookup(a.tools || [], systems.getToolsForSystem(sys.id), pool),
     };
   },
 
@@ -114,14 +119,14 @@ export const fabricateHandlers = {
     const componentOf = {};
     for (const [name, picked] of Object.entries(a.items || {})) {
       const uuid = picked || created[norm(name)];
-      const have = (system(systems, a.system).components || []).find((c) => sources(c).includes(uuid));
+      const have = systems.getComponentsForSystem(a.system).find((c) => sources(c).includes(uuid));
       componentOf[name] = have ? have.id : (await systems.addItemFromUuid(a.system, uuid)).item.id;
       made.items[name] = uuid;
     }
     const toolOf = {};
     for (const [name, picked] of Object.entries(a.tools || {})) {
       const uuid = picked || created[norm(name)];
-      const have = (system(systems, a.system).tools || []).find((t) => sources(t).includes(uuid));
+      const have = systems.getToolsForSystem(a.system).find((t) => sources(t).includes(uuid));
       toolOf[name] = have ? have.id : (await systems.addToolFromUuid(a.system, uuid)).item.id;
       made.tools[name] = uuid;
     }
@@ -135,7 +140,10 @@ export const fabricateHandlers = {
           ...r.needs.map((n, i) => ({ id: `group-${i + 1}`, name: n.name, options: [{ quantity: n.qty, match: { type: "component", componentId: componentOf[n.name] } }] })),
           ...r.coins.map((c, i) => ({ id: `coins-${i + 1}`, name: c.unit, options: [{ quantity: 1, match: { type: "currency", unit: c.unit, amount: c.amount } }] })),
         ] }],
-        resultGroups: [{ id: "default", name: "Default", results: r.makes.map((m, i) => ({ id: `result-${i + 1}`, kind: "component", componentId: componentOf[m.name], quantity: m.qty })) }],
+        resultGroups: [{ id: "default", name: "Default", results: [
+          ...r.makes.map((m, i) => ({ id: `result-${i + 1}`, kind: "component", componentId: componentOf[m.name], quantity: m.qty })),
+          ...r.makeCoins.map((c, i) => ({ id: `coins-result-${i + 1}`, kind: "currency", unit: c.unit, quantity: c.amount })),
+        ] }],
       };
       try {
         if (r.id && recipes.getRecipe(r.id)) {

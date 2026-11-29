@@ -44,10 +44,10 @@ def test_parse():
 
 def test_currency_split():
     potion = recipes.parse(PAGE)[0]
-    items, coins, missing = recipes.split_needs(potion, UNITS)
+    items, coins, missing = recipes.split_coins(potion["needs"], UNITS)
     assert [i["name"] for i in items] == ["Healing Herb", "empty vial"]
     assert coins == [{"unit": "gp-unit", "amount": 25}] and missing == []
-    assert recipes.split_needs(potion, [])[2] == ["gp"]
+    assert recipes.split_coins(potion["needs"], [])[2] == ["gp"]
 
 
 def test_tier_match():
@@ -134,3 +134,14 @@ def test_send_needs_every_pick(app):
     from studio import campaign
     with pytest.raises(campaign.CampaignError, match="Torch"):
         a.fabricate_send("crafting", "alch", {r["key"]: r["pick"] or "create" for r in data["rows"] if r["name"] != "Torch"}, {}, data["units"])
+
+
+def test_coins_as_a_result(app):
+    a, camp, calls = app
+    camp.write_page("selling", {"title": "Selling", "type": "recipes"}, "## Sell Herbs\nMakes: 10 gp\nNeeds: 3 Healing Herb\n")
+    data = a.fabricate_prepare("selling", "alch")
+    assert [r["name"] for r in data["rows"]] == ["Healing Herb"]
+    res = a.fabricate_send("selling", "alch", {r["key"]: r["pick"] for r in data["rows"]}, {}, data["units"])
+    assert res["created"] == 1
+    sent = calls[-1][1]["recipes"][0]
+    assert sent["makes"] == [] and sent["makeCoins"] == [{"unit": "gp-unit", "amount": 10}]
