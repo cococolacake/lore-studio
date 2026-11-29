@@ -232,19 +232,22 @@ async function editor(ctx, root, page) {
   const tags = h("input.input", { value: asList(meta.tags).join(", "), placeholder: "character, westmarch" });
   const aliases = h("input.input", { value: asList(meta.aliases).join(", "), placeholder: "Other names people use" });
   let visibility = meta.visibility === "gm" ? "gm" : "players";
+  let kind = isRecipePage(meta) ? "recipes" : "page";
   const ta = h("textarea.input.editor", { value: page.body, spellcheck: true });
   const preview = h("div.editor-preview");
   const titles = await api.page_titles();
   let dirty = false;
 
-  const refresh = () => clear(preview, render(ta.value, { selfId: page.id }));
+  const refresh = () => clear(preview, kind === "recipes" ? recipeCards(render(recipeMarkdown(ta.value), { selfId: page.id })) : render(ta.value, { selfId: page.id }));
+  const kindHelp = h("div.help", "Start each recipe with ## and its name, then Makes:, Needs:, Tools: and Check: lines.");
   let t = null;
   ta.addEventListener("input", () => { dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); suggest(); });
   refresh();
+  kindHelp.hidden = kind !== "recipes";
 
   const save = async () => {
     const out = { ...meta, title: title.value.trim() || meta.title, tags: asList(tags.value).map((x) => x.replace(/^#/, "").toLowerCase().replace(/\s+/g, "-")),
-      aliases: asList(aliases.value), visibility: visibility === "gm" ? "gm" : "" };
+      aliases: asList(aliases.value), visibility: visibility === "gm" ? "gm" : "", type: kind === "recipes" ? "recipes" : isRecipePage(meta) ? "" : meta.type };
     try {
       await api.save_page(page.id, out, ta.value, page.mtime);
       dirty = false;
@@ -309,7 +312,12 @@ async function editor(ctx, root, page) {
         h("div.field", h("label", "Who can see it"), seg([["players", "Players", "eye"], ["gm", "GM only", "lock"]], visibility, (v) => { visibility = v; dirty = true; }))),
       h("div.grid.c2",
         h("div.field", h("label", "Tags"), tags, h("div.help", "Comma-separated. Search them with #tag.")),
-        h("div.field", h("label", "Also known as"), aliases, h("div.help", "Aliases also count as mentions of this page."))))),
+        h("div.field", h("label", "Also known as"), aliases, h("div.help", "Aliases also count as mentions of this page."))),
+      h("div.grid.c2",
+        h("div.field", h("label", "Kind of page"),
+          seg([["page", "Lore", "book"], ["recipes", "Crafting recipes", "box"]], kind, (v) => {
+            kind = v; dirty = true; kindHelp.hidden = v !== "recipes"; refresh();
+          }), kindHelp)))),
     h("div.editor-split",
       h("div.editor-wrap", ta, pop,
         h("p.tiny.faint", { style: { margin: "var(--s2) 0 0" } }, "Markdown. [[Page name]] links a page · :::gm … ::: hides a block from players · {{children}} lists subpages · Ctrl+S saves.")),

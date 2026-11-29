@@ -150,6 +150,14 @@ await page.getByRole("button", { name: "Send", exact: true }).click();
 await page.waitForTimeout(400);
 if (fabSent?.[2]?.["item:stick"] !== "create" || fabSent?.[2]?.["item:healing herb"] !== "Item.h") errors.push(`The review screen sent the wrong picks: ${JSON.stringify(fabSent)}`);
 await page.unroute("**/api/fabricate_*");
+// the editor's Kind of page switch makes a page a recipe page
+await call("new_page", null, "More Recipes");
+await page.evaluate(() => window.ctx.go("lore", { id: "More Recipes", edit: true }));
+await page.waitForTimeout(500);
+await page.getByRole("button", { name: "Crafting recipes" }).click();
+await page.getByRole("button", { name: "Save" }).click();
+await page.waitForTimeout(500);
+if ((await call("lore_page", "More Recipes")).meta.type !== "recipes") errors.push("The Kind of page switch didn't save the page as a recipe page");
 // A CSS theme's category colours reach colours the app picks itself, like the encounter difficulty bar (#73)
 await call("party_save", { character: "Kai", player: "Bo", level: 1 });   // the meter needs party levels
 await call("add_css_theme", "Cats", ":root { --corner-shape: bevel; --cat-1: rgb(1, 1, 1); --cat-2: rgb(2, 2, 2); --cat-3: rgb(3, 3, 3); --cat-4: rgb(4, 4, 4); } html[data-style][data-family][data-base] { --bg: rgb(5, 5, 5); --bg2: rgb(5, 5, 5); }");

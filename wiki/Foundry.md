@@ -30,7 +30,7 @@ These need version 0.12.0 or newer of the Lore Studio Bridge module. Update it i
 
 With the [Fabricate](https://foundryvtt.com/packages/fabricate) module, Lore Studio can send a whole page of crafting recipes to Foundry at once. It needs version 0.17.0 or newer of the Lore Studio Bridge module.
 
-Put `type: recipes` in a lore page's header, and start each recipe with a `##` heading:
+In a lore page's editor, set **Kind of page** to **Crafting recipes** (it saves as `type: recipes` in the page's header). Then start each recipe with a `##` heading:
 
 ```markdown
 ---
