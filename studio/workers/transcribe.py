@@ -131,9 +131,12 @@ def collapse_repeats(items, key=str, keep=1):
 def drop_hint_echoes(items, hints, key=str, last=False):
     """Remove hint words Whisper read back instead of hearing (see is_silence): a line of nothing but hints,
     a run of them before a new sentence, or, on a chunk's last line (last=True), a run left dangling at the end.
-    Words of 2 letters or fewer count with the hints, since echoes often trail a stray "Al" or "V"."""
-    norm = [re.sub(r"[^\w']", "", key(x)).lower() for x in items]
-    filler = [k in hints or len(k) <= 2 for k in norm]
+    A bare word of 2 letters or fewer right after one counts with the hints, since echoes often trail a stray
+    "Al" or "V"; anywhere else it is real talk ("Hi, Doe.")."""
+    norm = [re.sub(r"[^\w']", "", key(x).replace("’", "'")).lower() for x in items]
+    filler = []
+    for x, k in zip(items, norm):
+        filler.append(k in hints or (len(k) <= 2 and key(x).strip().isalpha() and bool(filler) and filler[-1]))
     if all(filler) and any(k in hints for k in norm):
         return []
     n = 0
@@ -190,7 +193,7 @@ def transcribe_once(pipeline, audio, job, label, offset_done, grand_total):
     if job.get("hotwords"):
         kwargs["hotwords"] = job["hotwords"]
     segments, info = pipeline.transcribe(audio, **kwargs)
-    hints = {re.sub(r"[^\w']", "", w).lower() for w in (job.get("hotwords") or "").split()}
+    hints = {re.sub(r"[^\w']", "", w.replace("’", "'")).lower() for w in (job.get("hotwords") or "").split()}
     out = []
     t0 = time.time()
     for s in segments:

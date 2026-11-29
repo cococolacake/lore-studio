@@ -216,9 +216,10 @@ def test_hint_words_read_back_are_dropped():
     assert clean("and the river winds through the Westmarch", last=True) == "and the river winds through the"
     # really said: spoken to, mid-sentence, or not at a chunk's end
     for said in ("Thank you, Westmarch.", "Westmarch, the door opens.", "Doe I need help.", "We ride to Westmarch.",
-                 "I roll for initiative.", "Jo"):
+                 "I roll for initiative.", "Jo", "Hi, Doe.", "I am Doe.", "Go to Doe."):
         assert clean(said, last=True) == said
     assert clean("we head to Westmarch") == "we head to Westmarch"
+    assert drop_hint_echoes(["O'Neil"], {"o'neil"}) == []    # glossary names keep curly apostrophes
 
 
 def test_hint_echoes_leave_the_transcript():
