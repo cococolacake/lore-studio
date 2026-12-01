@@ -231,3 +231,41 @@ def test_notes_follow_the_app_theme_only_inside_the_app():
 def test_saved_notes_use_the_default_accent():
     page = plans.render(PLAN, "The Sunken Crown", 6)
     assert "--accent:#9381FF" in page   # the same colour saved notes have always had
+
+
+def test_save_never_overwrites_outside_edits(tmp_path, monkeypatch):
+    a, camp, sid = _plan_api(tmp_path, monkeypatch)
+    d = camp.session_dir(sid)
+    opened = a.save_plan(sid, PLAN)
+    outside = PLAN.replace("Mira Returns", "Mira Comes Home")
+    (d / "plan.md").write_text(outside, encoding="utf-8", newline="\n")
+    stale = PLAN.replace("Plain bullet", "Plain bullet, edited in the app")
+    r = a.save_plan(sid, stale, opened["version"])
+    assert r["conflict"] and r["text"] == outside
+    assert (d / "plan.md").read_text(encoding="utf-8") == outside
+    assert "Mira Returns" not in (d / "plan.html").read_text(encoding="utf-8")
+    assert (d / "plan.unsaved.md").read_text(encoding="utf-8") == stale
+    # saving on top of the version on disk works, and so does overwriting on purpose
+    assert "conflict" not in a.save_plan(sid, outside + "\nMore.\n", r["version"])
+    assert "conflict" not in a.save_plan(sid, stale)
+    assert (d / "plan.md").read_text(encoding="utf-8") == stale
+
+
+def test_save_keeps_line_endings(tmp_path, monkeypatch):
+    a, camp, sid = _plan_api(tmp_path, monkeypatch)
+    f = camp.session_dir(sid) / "plan.md"
+    f.write_bytes(PLAN.encode("utf-8"))
+    a.save_plan(sid, PLAN + "\nMore.\n", a.plan(sid)["version"])
+    assert b"\r\n" not in f.read_bytes()
+    f.write_bytes(PLAN.replace("\n", "\r\n").encode("utf-8"))
+    a.save_plan(sid, PLAN + "\nMore.\n", a.plan(sid)["version"])
+    assert f.read_bytes().count(b"\n") == f.read_bytes().count(b"\r\n")
+
+
+def test_saving_the_same_edits_twice_is_not_a_conflict(tmp_path, monkeypatch):
+    a, camp, sid = _plan_api(tmp_path, monkeypatch)
+    opened = a.save_plan(sid, PLAN)
+    edited = PLAN + "\nMore.\n"
+    a.save_plan(sid, edited, opened["version"])
+    assert "conflict" not in a.save_plan(sid, edited, opened["version"])   # Ctrl+S twice before the first came back
+

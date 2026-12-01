@@ -76,9 +76,28 @@ export async function planTab(ctx, body, s) {
     ta.focus();
     ta.dispatchEvent(new Event("input"));
   };
+  const load = (p) => { plan = p; ta.value = p.text; dirty = false; saveBtn.disabled = true; refresh(); drawNudges(); };
   const save = async () => {
-    try { plan = await api.save_plan(s.id, ta.value); dirty = false; saveBtn.disabled = true; toast("Plan saved", "The HTML notes were updated too.", "good", "check", 1800); drawNudges(); } catch (e) { toastError(e); }
+    try {
+      let r = await api.save_plan(s.id, ta.value, plan.version);
+      if (r.conflict) {
+        const pick = await modal("plan.md changed outside Lore Studio", h("p.muted", { style: { margin: 0 } },
+          "Something else edited this plan since you opened it. Your edits are kept in plan.unsaved.md either way."),
+        [{ label: "Cancel", kind: "ghost", value: false }, { label: "Reload from disk", value: "reload" }, { label: "Overwrite anyway", kind: "danger solid", value: "overwrite" }]);
+        if (pick === "reload") return load(r);
+        if (pick !== "overwrite") return;
+        r = await api.save_plan(s.id, ta.value);
+      }
+      plan = r; dirty = false; saveBtn.disabled = true; toast("Plan saved", "The HTML notes were updated too.", "good", "check", 1800); drawNudges();
+    } catch (e) { toastError(e); }
   };
+  // coming back from another editor is when outside edits show up; with no unsaved edits, just show them
+  const onFocus = async () => {
+    if (dirty) return;
+    const p = await api.plan(s.id).catch(() => null);
+    if (p && p.version !== plan.version && !dirty) load(p);
+  };
+  window.addEventListener("focus", onFocus);
 
   // open loose threads that involve someone or something in this plan, so nothing dangling is forgotten
   const nudgeBox = h("div");
@@ -96,7 +115,12 @@ export async function planTab(ctx, body, s) {
     if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
     if (e.key === "Tab") { e.preventDefault(); insert("  "); }
   });
-  ctx.onLeave(() => { if (dirty && !ctx._discard) api.save_plan(s.id, ta.value).catch(() => {}); });
+  ctx.onLeave(() => {
+    window.removeEventListener("focus", onFocus);
+    if (dirty && !ctx._discard) api.save_plan(s.id, ta.value, plan.version).then((r) => {
+      if (r.conflict) toast("Plan not saved", "plan.md changed outside Lore Studio, so your edits went to plan.unsaved.md.", "warn", "alert", 0);
+    }).catch(() => {});
+  });
   ctx.guard(() => dirty);
   const saveBtn = btn("Save", { icon: "save", kind: "primary", size: "sm", disabled: true, onclick: save });
 

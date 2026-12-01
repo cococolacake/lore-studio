@@ -1,4 +1,5 @@
 """Sessions: the list, plans, live mode, recordings, transcripts and the transcription environment."""
+import hashlib
 import re
 import time
 from pathlib import Path
@@ -60,18 +61,30 @@ class SessionsApi:
         self._refresh_plan_html(sid)
         d = c.session_dir(sid)
         f = d / "plan.md"
-        return {"text": f.read_text(encoding="utf-8") if f.exists() else "", "exists": f.exists(),
-                "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(f.read_text(encoding="utf-8")) if f.exists() else []}
+        raw = f.read_bytes() if f.is_file() else None   # one read, so the text and its version always match
+        text = raw.decode("utf-8").replace("\r\n", "\n") if raw is not None else ""
+        return {"text": text, "exists": raw is not None, "version": _version(raw),
+                "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(text) if raw is not None else []}
 
     def preview_plan(self, sid, text):
         return self._plan_html(sid, text)
 
-    def save_plan(self, sid, text):
+    def save_plan(self, sid, text, base=None):
+        """base is the version the editor loaded. If plan.md has changed since (another editor, the Claude app),
+        nothing is overwritten: the editor's text is kept in plan.unsaved.md and the reply says conflict."""
         c = self._camp()
         d = c.session_dir(sid)
-        (d / "plan.md").write_text(text or "", encoding="utf-8")
+        f = d / "plan.md"
+        text = (text or "").replace("\r\n", "\n")
+        raw = f.read_bytes() if f.is_file() else None
+        # a disk copy that already holds this text isn't a conflict (a second Save sent before the first returned)
+        if base is not None and _version(raw) != base and (raw or b"").decode("utf-8").replace("\r\n", "\n") != text:
+            (d / "plan.unsaved.md").write_text(text, encoding="utf-8", newline="\n")
+            return {**self.plan(sid), "conflict": True}
+        crlf = raw is not None and b"\r\n" in raw
+        f.write_text(text, encoding="utf-8", newline="\r\n" if crlf else "\n")   # keep the file's line endings so diffs stay small
         self._write_plan_html(sid, text)
-        meta, _ = frontmatter.parse(text or "")
+        meta, _ = frontmatter.parse(text)
         if meta.get("title") and meta["title"] != c.read_session(sid)["title"]:
             c.update_session(sid, {"title": meta["title"]})
         return self.plan(sid)
@@ -338,3 +351,8 @@ def default_tracks(n_streams, camp=None):
     if players and players <= n_streams:
         tracks.append({"stream": players - 1, "speaker": "Players", "diarize": bool(s.get("diarize_players")), "voices": party or None})
     return tracks
+
+
+def _version(raw):
+    """A fingerprint of plan.md's bytes (None when there's no file), so a save can tell whether something else changed it."""
+    return hashlib.sha1(raw).hexdigest() if raw is not None else ""
