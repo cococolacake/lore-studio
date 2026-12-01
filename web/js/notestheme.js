@@ -43,6 +43,20 @@ function repaintAll() {
 export function followTheme(frame) {
   for (const f of frames) if (!f.isConnected) frames.delete(f);
   frames.add(frame);
+  frame.addEventListener("load", () => keepLinksInside(frame));
+}
+
+// A srcdoc frame resolves "#s6" against the app's own address, so clicking a scene link loaded the whole app inside it.
+function keepLinksInside(frame) {
+  const doc = frame.contentDocument;
+  doc?.addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href]");
+    if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute("href");
+    if (href.startsWith("#")) doc.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView({ behavior: "smooth" });
+    else window.open(a.href, "_blank");
+  });
 }
 
 onThemeChange(repaintAll);

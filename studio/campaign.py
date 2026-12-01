@@ -1013,7 +1013,7 @@ class Campaign:
         summary = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", lambda m: m.group(2) or m.group(1), paras[0]) if paras else ""
         tags = meta.get("tags") or []
         return {"id": pid, "title": meta.get("title"), "tags": tags if isinstance(tags, list) else [tags],
-                "banner": meta.get("banner") or "", "summary": summary[:400], "gm": meta.get("visibility") == "gm",
+                "banner": meta.get("banner") or "", "summary": summary, "gm": meta.get("visibility") == "gm",
                 **{k: str(meta.get(k) or "") for k in self.CARD_FIELDS}}
 
     def save_npc_card(self, pid, fields):
