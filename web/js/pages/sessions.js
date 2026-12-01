@@ -30,7 +30,7 @@ export default {
   id: "sessions", label: "Sessions", icon: "scroll",
 
   async mount(ctx, params, root) {
-    const list = await api.sessions();
+    const list = await api.sessions(true);
     const create = async () => {
       const title = await promptBox("New session", "Session title", "");
       if (title == null) return;

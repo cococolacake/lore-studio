@@ -11,12 +11,13 @@ from ..util import Task, read_json, write_json
 class SessionsApi:
     # ---- sessions --------------------------------------------------------------------------------
 
-    def sessions(self):
+    def sessions(self, words=False):
+        """words=True adds each plan's word count, for the sessions list; it renders every plan, so others skip it."""
         c = self._camp()
         out = c.session_list()
-        for s in out:
+        for s in out if words else []:
             f = c.session_dir(s["id"]) / "plan.md"
-            s["words"] = plans.word_count(f.read_text(encoding="utf-8"))["words"] if f.is_file() else 0
+            s["words"] = plans.word_count(f.read_text(encoding="utf-8", errors="replace"))["words"] if f.is_file() else 0
         return out
 
     def session(self, sid):

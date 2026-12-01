@@ -292,6 +292,8 @@ John Doe: "Pay the toll."
 
 def test_sessions_list_and_plan_have_word_counts(tmp_path, monkeypatch):
     a, camp, sid = _plan_api(tmp_path, monkeypatch)
-    assert a.sessions()[0]["words"] == 0
+    assert a.sessions(True)[0]["words"] == 0 and "words" not in a.sessions()[0]
     a.save_plan(sid, "## The Bridge\nJohn Doe waits.\n")
-    assert a.sessions()[0]["words"] == 5 and a.plan(sid)["words"] == {"words": 5, "read_aloud": 0}
+    assert a.sessions(True)[0]["words"] == 5 and a.plan(sid)["words"] == {"words": 5, "read_aloud": 0}
+    (camp.session_dir(sid) / "plan.md").write_bytes("## Caf\xe9\n".encode("cp1252"))   # saved by another editor, not UTF-8
+    assert a.sessions(True)[0]["words"] == 1
