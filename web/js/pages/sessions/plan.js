@@ -143,7 +143,7 @@ export async function planTab(ctx, body, s) {
     h("div.row.plan-bar",
       h("span.small.faint.grow", plan.scenes.length ? `${plan.scenes.length} sections · saves to plan.md and plan.html` : "plan.md"),
       btn("Carry over…", { icon: "right", size: "sm", kind: "ghost", title: "Start the next session from scenes you didn't reach", onclick: () => carryOver(ctx, s, plan) }),
-      btn("Open notes", { icon: "external", size: "sm", kind: "ghost", onclick: async () => { if (dirty) await save(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } }),
+      btn("Open notes", { icon: "eye", size: "sm", kind: "ghost", onclick: () => notesView(s, ta.value, async () => { if (dirty) await save(); }) }),
       saveBtn),
     toolbar, nudgeBox, help,
     h("div.plan-split", ta, frame));
@@ -178,4 +178,22 @@ async function carryOver(ctx, s, plan) {
   [{ label: "Cancel", kind: "ghost", value: false }, { label: "Create next session", kind: "primary", value: true }]);
   if (!ok || !picks.size) return;
   try { const id = await api.carry_over(s.id, [...picks], title.value.trim()); ctx.go("sessions", { id, tab: "notes" }); } catch (e) { toastError(e); }
+}
+
+// The notes full size inside the app, in its theme. "Open in browser" shows the saved plan.html, for printing or sharing.
+async function notesView(s, text, saveFirst) {
+  const frame = h("iframe.notes-full", { sandbox: "allow-same-origin", title: "Session notes" });
+  followTheme(frame);
+  const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  const box = h("div.lightbox.notes-view",
+    h("div.lb-bar",
+      h("b.grow", s.title),
+      btn("Open in browser", { icon: "external", size: "sm", kind: "ghost", onclick: async () => { await saveFirst(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } }),
+      btn("", { icon: "x", size: "sm", kind: "ghost", title: "Close", onclick: close })),
+    frame);
+  document.addEventListener("keydown", onKey, true);
+  frame.addEventListener("load", () => frame.contentDocument?.addEventListener("keydown", onKey));   // after a click, keys go to the notes
+  document.body.append(box);
+  try { frame.srcdoc = themedNotes(await api.preview_plan(s.id, text)); } catch (e) { close(); toastError(e); }
 }

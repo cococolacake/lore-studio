@@ -21,6 +21,11 @@ def test_npc_cards_and_random_tables(camp):
                     "A rogue from [[Millbrook]] with a quick smile.\n\n:::gm\nShe works for the guild.\n:::\n")
     card = camp.npc_card("Jane Roe")
     assert card["summary"] == "A rogue from Millbrook with a quick smile." and card["look"] == ""
+    long = "John Doe is a human fighter. " * 30
+    camp.write_page("Jane Roe", {"title": "Jane Roe", "tags": ["npc"]}, long + "\n\nSecond paragraph.\n")
+    assert camp.npc_card("Jane Roe")["summary"] == long.strip()     # the whole first paragraph, never cut mid-word
+    camp.write_page("Jane Roe", {"title": "Jane Roe", "tags": ["npc"]},
+                    "A rogue from [[Millbrook]] with a quick smile.\n\n:::gm\nShe works for the guild.\n:::\n")
     card = camp.save_npc_card("Jane Roe", {"look": "Red scarf,\n  muddy boots", "secret": "Works for the guild"})
     assert card["look"] == "Red scarf, muddy boots" and card["secret"] == "Works for the guild"
     assert "She works for the guild." in camp.read_page("Jane Roe")["body"]       # the page itself is untouched
