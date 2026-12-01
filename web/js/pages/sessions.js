@@ -30,7 +30,7 @@ export default {
   id: "sessions", label: "Sessions", icon: "scroll",
 
   async mount(ctx, params, root) {
-    const list = await api.sessions();
+    const list = await api.sessions(true);
     const create = async () => {
       const title = await promptBox("New session", "Session title", "");
       if (title == null) return;
@@ -56,7 +56,7 @@ function overview(ctx, root, list, create) {
   root.append(card(null, h("div.list", [...list].reverse().map((s) =>
     h("button.list-row.click", { onclick: () => ctx.go("sessions", { id: s.id }) },
       h("div.ic", h("b.nums", s.number ?? "·")),
-      h("div.main-col", h("div.title", s.title, s.tags?.length ? h("span.faint.small", " ", s.tags.map((t) => "#" + t).join(" ")) : null), h("div.meta", [s.date_label || s.date, s.in_world_date, s.has_html ? "HTML notes" : null, s.source === "legendkeeper" ? "from LegendKeeper" : null].filter(Boolean).join(" · "))),
+      h("div.main-col", h("div.title", s.title, s.tags?.length ? h("span.faint.small", " ", s.tags.map((t) => "#" + t).join(" ")) : null), h("div.meta", [s.date_label || s.date, s.in_world_date, s.words ? `${s.words.toLocaleString()} words` : null, s.has_html ? "HTML notes" : null, s.source === "legendkeeper" ? "from LegendKeeper" : null].filter(Boolean).join(" · "))),
       s.has_draft ? chip("Draft ready", "accent", "feather") : null,
       sessionChip(s.status))))));
 }

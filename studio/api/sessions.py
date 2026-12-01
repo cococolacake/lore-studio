@@ -11,8 +11,14 @@ from ..util import Task, read_json, write_json
 class SessionsApi:
     # ---- sessions --------------------------------------------------------------------------------
 
-    def sessions(self):
-        return self._camp().session_list()
+    def sessions(self, words=False):
+        """words=True adds each plan's word count, for the sessions list; it renders every plan, so others skip it."""
+        c = self._camp()
+        out = c.session_list()
+        for s in out if words else []:
+            f = c.session_dir(s["id"]) / "plan.md"
+            s["words"] = plans.word_count(f.read_text(encoding="utf-8", errors="replace"))["words"] if f.is_file() else 0
+        return out
 
     def session(self, sid):
         return self._camp().read_session(sid)
@@ -63,11 +69,14 @@ class SessionsApi:
         f = d / "plan.md"
         raw = f.read_bytes() if f.is_file() else None   # one read, so the text and its version always match
         text = raw.decode("utf-8").replace("\r\n", "\n") if raw is not None else ""
-        return {"text": text, "exists": raw is not None, "version": _version(raw),
+        return {"text": text, "exists": raw is not None, "version": _version(raw), "words": plans.word_count(text),
                 "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(text) if raw is not None else []}
 
     def preview_plan(self, sid, text):
         return self._plan_html(sid, text)
+
+    def plan_words(self, text):
+        return plans.word_count(text)
 
     def save_plan(self, sid, text, base=None):
         """base is the version the editor loaded. If plan.md has changed since (another editor, the Claude app),

@@ -269,3 +269,31 @@ def test_saving_the_same_edits_twice_is_not_a_conflict(tmp_path, monkeypatch):
     a.save_plan(sid, edited, opened["version"])
     assert "conflict" not in a.save_plan(sid, edited, opened["version"])   # Ctrl+S twice before the first came back
 
+
+
+def test_word_count():
+    text = '''---
+title: The Better Job
+lede: Not counted, it is frontmatter.
+---
+
+## The Bridge {.branch tag="Branch"}
+:::read
+The rain has stopped.
+John Doe: "Pay the toll."
+:::
+
+- **Jane Roe** wants the key.
+'''
+    # "The Bridge" + read aloud (4 + 3; the speaker name isn't spoken) + "John Doe" + "Jane Roe wants the key."
+    assert plans.word_count(text) == {"words": 2 + 4 + 2 + 3 + 5, "read_aloud": 7}
+    assert plans.word_count("") == {"words": 0, "read_aloud": 0}
+
+
+def test_sessions_list_and_plan_have_word_counts(tmp_path, monkeypatch):
+    a, camp, sid = _plan_api(tmp_path, monkeypatch)
+    assert a.sessions(True)[0]["words"] == 0 and "words" not in a.sessions()[0]
+    a.save_plan(sid, "## The Bridge\nJohn Doe waits.\n")
+    assert a.sessions(True)[0]["words"] == 5 and a.plan(sid)["words"] == {"words": 5, "read_aloud": 0}
+    (camp.session_dir(sid) / "plan.md").write_bytes("## Caf\xe9\n".encode("cp1252"))   # saved by another editor, not UTF-8
+    assert a.sessions(True)[0]["words"] == 1

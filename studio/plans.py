@@ -528,6 +528,10 @@ code{{font-size:.9em;background:var(--bg);padding:1px 5px;border-radius:5px}}
 
 
 
+def _scene_body(sc):
+    return _glance_body(sc["body"]) if sc["attrs"].get("glance") else blocks(sc["body"])
+
+
 def render(text, campaign_name="", number=None):
     """plan.md text -> a complete, self-contained HTML page."""
     meta, scenes = parse(text)
@@ -541,7 +545,7 @@ def render(text, campaign_name="", number=None):
         if sc["attrs"].get("intro"):
             secs.append(f'<section class="scene" id="intro">{blocks(sc["body"])}</section>')
             continue
-        body = _glance_body(sc["body"]) if sc["attrs"].get("glance") else blocks(sc["body"])
+        body = _scene_body(sc)
         kind = f' {E(sc["kind"])}' if sc.get("kind") else ""
         secs.append(f'<section class="scene" id="{E(sc["id"])}"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
                     f'<h2>{inline(sc["title"])}</h2></div>{body}</section>')
@@ -558,7 +562,7 @@ def render_scene(text, scene_id):
     sc = next((x for x in scenes if x.get("id") == scene_id), None)
     if not sc:
         return ""
-    body = _glance_body(sc["body"]) if sc["attrs"].get("glance") else blocks(sc["body"])
+    body = _scene_body(sc)
     kind = f' {E(sc["kind"])}' if sc.get("kind") else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f"<style>{css()}"
@@ -573,6 +577,27 @@ def render_scene(text, scene_id):
             "</style></head><body>"
             f'<div class="wrap"><section class="scene"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
             f'<h2>{inline(sc["title"])}</h2></div>{body}</section></div></body></html>').replace("<body>", '<body class="live">', 1)
+
+
+# read-aloud bodies hold only <p> and <span>, so the first </div> closes the box
+_READ = re.compile(r'<div class="read[^"]*"[^>]*>(.*?)</div>', re.S)
+_SPEAKER = re.compile(r'<span class="sp">.*?</span>', re.S)
+
+
+def _words(fragment):
+    return len(re.findall(r"[^\W_][\w'’-]*", htmllib.unescape(re.sub(r"<[^>]+>", " ", fragment))))
+
+
+def word_count(text):
+    """Words in the plan as it reads in the notes (markup and frontmatter left out), and how many are read aloud.
+    Counted from the rendered blocks so it agrees with what the GM sees. Speaker names in read-aloud aren't spoken."""
+    _, scenes = parse(text)
+    total = spoken = 0
+    for sc in scenes:
+        body = _scene_body(sc)
+        total += _words(inline(sc["title"])) + _words(body)
+        spoken += sum(_words(_SPEAKER.sub("", m)) for m in _READ.findall(body))
+    return {"words": total, "read_aloud": spoken}
 
 
 def scene_titles(text):
