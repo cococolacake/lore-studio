@@ -1,4 +1,5 @@
 """Sessions: the list, plans, live mode, recordings, transcripts and the transcription environment."""
+import hashlib
 import re
 import time
 from pathlib import Path
@@ -60,18 +61,26 @@ class SessionsApi:
         self._refresh_plan_html(sid)
         d = c.session_dir(sid)
         f = d / "plan.md"
-        return {"text": f.read_text(encoding="utf-8") if f.exists() else "", "exists": f.exists(),
+        return {"text": f.read_text(encoding="utf-8") if f.exists() else "", "exists": f.exists(), "version": _version(f),
                 "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(f.read_text(encoding="utf-8")) if f.exists() else []}
 
     def preview_plan(self, sid, text):
         return self._plan_html(sid, text)
 
-    def save_plan(self, sid, text):
+    def save_plan(self, sid, text, base=None):
+        """base is the version the editor loaded. If plan.md has changed since (another editor, the Claude app),
+        nothing is overwritten: the editor's text is kept in plan.unsaved.md and the reply says conflict."""
         c = self._camp()
         d = c.session_dir(sid)
-        (d / "plan.md").write_text(text or "", encoding="utf-8")
+        f = d / "plan.md"
+        text = (text or "").replace("\r\n", "\n")
+        if base is not None and _version(f) != base:
+            (d / "plan.unsaved.md").write_text(text, encoding="utf-8", newline="\n")
+            return {**self.plan(sid), "conflict": True}
+        crlf = f.is_file() and b"\r\n" in f.read_bytes()
+        f.write_text(text, encoding="utf-8", newline="\r\n" if crlf else "\n")   # keep the file's line endings so diffs stay small
         self._write_plan_html(sid, text)
-        meta, _ = frontmatter.parse(text or "")
+        meta, _ = frontmatter.parse(text)
         if meta.get("title") and meta["title"] != c.read_session(sid)["title"]:
             c.update_session(sid, {"title": meta["title"]})
         return self.plan(sid)
@@ -338,3 +347,8 @@ def default_tracks(n_streams, camp=None):
     if players and players <= n_streams:
         tracks.append({"stream": players - 1, "speaker": "Players", "diarize": bool(s.get("diarize_players")), "voices": party or None})
     return tracks
+
+
+def _version(f):
+    """A fingerprint of the file's bytes, so a save can tell whether something else changed it."""
+    return hashlib.sha1(f.read_bytes()).hexdigest() if f.is_file() else ""
