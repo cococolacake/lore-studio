@@ -575,6 +575,26 @@ def render_scene(text, scene_id):
             f'<h2>{inline(sc["title"])}</h2></div>{body}</section></div></body></html>').replace("<body>", '<body class="live">', 1)
 
 
+_READ = re.compile(r'<div class="read[^"]*"[^>]*>(.*?)</div>', re.S)
+_SPEAKER = re.compile(r'<span class="sp">.*?</span>', re.S)
+
+
+def _words(fragment):
+    return len(re.findall(r"[^\W_][\w'’-]*", htmllib.unescape(re.sub(r"<[^>]+>", " ", fragment))))
+
+
+def word_count(text):
+    """Words in the plan as it reads in the notes (markup and frontmatter left out), and how many are read aloud.
+    Counted from the rendered blocks so it agrees with what the GM sees. Speaker names in read-aloud aren't spoken."""
+    _, scenes = parse(text)
+    total = spoken = 0
+    for sc in scenes:
+        body = _glance_body(sc["body"]) if sc["attrs"].get("glance") else blocks(sc["body"])
+        total += _words(inline(sc["title"])) + _words(body)
+        spoken += sum(_words(_SPEAKER.sub("", m)) for m in _READ.findall(body))
+    return {"words": total, "read_aloud": spoken}
+
+
 def scene_titles(text):
     _, scenes = parse(text)
     return [{"id": s["id"], "title": s["title"], "tag": s["tag"], "glance": bool(s["attrs"].get("glance"))}

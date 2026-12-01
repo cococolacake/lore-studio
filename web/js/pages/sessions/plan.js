@@ -58,13 +58,21 @@ export async function planTab(ctx, body, s) {
   }
 
   const ta = h("textarea.input.editor.plan-editor", { value: plan.text, spellcheck: true });
+  const countEl = h("span.small.faint.grow");
+  const drawCount = (w) => {
+    countEl.textContent = [plan.scenes.length ? `${plan.scenes.length} sections` : null,
+      `${w.words.toLocaleString()} words`, w.read_aloud ? `${w.read_aloud.toLocaleString()} read aloud` : null, "saves to plan.md and plan.html"].filter(Boolean).join(" · ");
+  };
+  drawCount(plan.words);
   const frame = h("iframe.plan-preview", { sandbox: "allow-same-origin", title: "Preview" });
   followTheme(frame);
   let dirty = false, timer = null;
   const refresh = async () => {
     try {
       const y = frame.contentWindow?.scrollY || 0;
-      frame.srcdoc = themedNotes(await api.preview_plan(s.id, ta.value));
+      const [html, words] = await Promise.all([api.preview_plan(s.id, ta.value), api.plan_words(ta.value)]);
+      frame.srcdoc = themedNotes(html);
+      drawCount(words);
       frame.onload = () => { try { frame.contentWindow.scrollTo(0, y); } catch { /* ignore */ } };
     } catch (e) { toastError(e); }
   };
@@ -141,7 +149,7 @@ export async function planTab(ctx, body, s) {
 
   clear(body,
     h("div.row.plan-bar",
-      h("span.small.faint.grow", plan.scenes.length ? `${plan.scenes.length} sections · saves to plan.md and plan.html` : "plan.md"),
+      countEl,
       btn("Carry over…", { icon: "right", size: "sm", kind: "ghost", title: "Start the next session from scenes you didn't reach", onclick: () => carryOver(ctx, s, plan) }),
       btn("Open notes", { icon: "external", size: "sm", kind: "ghost", onclick: async () => { if (dirty) await save(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } }),
       saveBtn),
