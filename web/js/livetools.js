@@ -80,7 +80,21 @@ export function npcCards(ctx, { sid, live, names, open, save }) {
           onclick: () => setPinned(isPinned ? pinned().filter((x) => x !== c.id) : [...pinned(), c.id]) })),
       filled.length
         ? h("dl.npc-fields", filled.map(([k, label]) => [h("dt", label), h("dd", { class: k === "secret" ? "secret" : "" }, c[k])]))
-        : h("p.small.faint.npc-summary", c.summary || "No details yet.", " ", h("button.linkish.small", { onclick: () => edit(c) }, "Add look, voice…")));
+        : summaryBlock(c));
+  }
+
+  // long first paragraphs stay a few lines tall so several NPCs fit in the panel; More shows the rest
+  function summaryBlock(c) {
+    const text = h("p.small.faint.npc-summary.clamped", c.summary || "No details yet.");
+    const more = btn("More", { size: "sm", kind: "ghost", onclick: () => {
+      const open = text.classList.toggle("clamped");
+      more.textContent = open ? "More" : "Show less";
+    } });
+    more.hidden = true;
+    requestAnimationFrame(() => { more.hidden = text.scrollHeight <= text.clientHeight; });
+    return h("div",
+      text,
+      h("div.row", more, h("button.linkish.small", { onclick: () => edit(c) }, "Add look, voice…")));
   }
 
   draw();

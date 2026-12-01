@@ -189,7 +189,7 @@ async function notesView(s, text, saveFirst) {
   const box = h("div.lightbox.notes-view",
     h("div.lb-bar",
       h("b.grow", s.title),
-      btn("Open in browser", { icon: "external", size: "sm", kind: "ghost", onclick: async () => { await saveFirst(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } }),
+      btn("Open in browser", { icon: "external", size: "sm", kind: "ghost", onclick: async () => { close(); await saveFirst(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } }),
       btn("", { icon: "x", size: "sm", kind: "ghost", title: "Close", onclick: close })),
     frame);
   document.addEventListener("keydown", onKey, true);
