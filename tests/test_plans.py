@@ -260,3 +260,12 @@ def test_save_keeps_line_endings(tmp_path, monkeypatch):
     f.write_bytes(PLAN.replace("\n", "\r\n").encode("utf-8"))
     a.save_plan(sid, PLAN + "\nMore.\n", a.plan(sid)["version"])
     assert f.read_bytes().count(b"\n") == f.read_bytes().count(b"\r\n")
+
+
+def test_saving_the_same_edits_twice_is_not_a_conflict(tmp_path, monkeypatch):
+    a, camp, sid = _plan_api(tmp_path, monkeypatch)
+    opened = a.save_plan(sid, PLAN)
+    edited = PLAN + "\nMore.\n"
+    a.save_plan(sid, edited, opened["version"])
+    assert "conflict" not in a.save_plan(sid, edited, opened["version"])   # Ctrl+S twice before the first came back
+

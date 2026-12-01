@@ -61,8 +61,10 @@ class SessionsApi:
         self._refresh_plan_html(sid)
         d = c.session_dir(sid)
         f = d / "plan.md"
-        return {"text": f.read_text(encoding="utf-8") if f.exists() else "", "exists": f.exists(), "version": _version(f),
-                "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(f.read_text(encoding="utf-8")) if f.exists() else []}
+        raw = f.read_bytes() if f.is_file() else None   # one read, so the text and its version always match
+        text = raw.decode("utf-8").replace("\r\n", "\n") if raw is not None else ""
+        return {"text": text, "exists": raw is not None, "version": _version(raw),
+                "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(text) if raw is not None else []}
 
     def preview_plan(self, sid, text):
         return self._plan_html(sid, text)
@@ -74,10 +76,12 @@ class SessionsApi:
         d = c.session_dir(sid)
         f = d / "plan.md"
         text = (text or "").replace("\r\n", "\n")
-        if base is not None and _version(f) != base:
+        raw = f.read_bytes() if f.is_file() else None
+        # a disk copy that already holds this text isn't a conflict (a second Save sent before the first returned)
+        if base is not None and _version(raw) != base and (raw or b"").decode("utf-8").replace("\r\n", "\n") != text:
             (d / "plan.unsaved.md").write_text(text, encoding="utf-8", newline="\n")
             return {**self.plan(sid), "conflict": True}
-        crlf = f.is_file() and b"\r\n" in f.read_bytes()
+        crlf = raw is not None and b"\r\n" in raw
         f.write_text(text, encoding="utf-8", newline="\r\n" if crlf else "\n")   # keep the file's line endings so diffs stay small
         self._write_plan_html(sid, text)
         meta, _ = frontmatter.parse(text)
@@ -349,6 +353,6 @@ def default_tracks(n_streams, camp=None):
     return tracks
 
 
-def _version(f):
-    """A fingerprint of the file's bytes, so a save can tell whether something else changed it."""
-    return hashlib.sha1(f.read_bytes()).hexdigest() if f.is_file() else ""
+def _version(raw):
+    """A fingerprint of plan.md's bytes (None when there's no file), so a save can tell whether something else changed it."""
+    return hashlib.sha1(raw).hexdigest() if raw is not None else ""
