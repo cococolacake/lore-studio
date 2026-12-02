@@ -9,7 +9,6 @@ const MAX_SPEED = 30;
 export function step(shown, edges, opts, alpha, held) {
   const N = shown.length, sp = opts.spacing;
   const push = 2600 * sp * sp, near2 = NEAR * NEAR * sp * sp, far2 = 250000 * sp * sp;
-  const still = (n) => n === held || n.pinned;
   for (let i = 0; i < N; i++) {
     const a = shown[i];
     for (let j = i + 1; j < N; j++) {
@@ -25,22 +24,22 @@ export function step(shown, edges, opts, alpha, held) {
       a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
     }
   }
-  // a dot with many links would get yanked by all of them at once and overshoot, so each link moves
-  // the less linked end more, and only the free end when the other one is pinned or held
+  // a dot with many links would get yanked by all of them at once and overshoot, so each link moves the
+  // less linked end more; pinned neighbours keep that split too, or a ring of them yanks the dot between them
   const count = new Map();
   for (const [a, b] of edges) { count.set(a, (count.get(a) || 0) + 1); count.set(b, (count.get(b) || 0) + 1); }
   for (const [a, b, k] of edges) {
     const tag = k === "tag";
     const dx = b.x - a.x, dy = b.y - a.y;
     const d = Math.sqrt(dx * dx + dy * dy) || 1;
-    const f = ((d - (tag ? 110 : 85) * sp) / d) * (tag ? 0.024 * opts.tagPull : 0.07) * alpha / Math.min(count.get(a), count.get(b));
-    let share = count.get(a) / (count.get(a) + count.get(b));
-    if (still(a)) share = 1; else if (still(b)) share = 0;
+    const ca = count.get(a), cb = count.get(b);
+    const f = ((d - (tag ? 110 : 85) * sp) / d) * (tag ? 0.024 * opts.tagPull : 0.07) * alpha / Math.min(ca, cb);
+    const share = ca / (ca + cb);
     b.vx -= dx * f * share; b.vy -= dy * f * share;
     a.vx += dx * f * (1 - share); a.vy += dy * f * (1 - share);
   }
   for (const n of shown) {
-    if (still(n)) { n.vx = n.vy = 0; continue; }
+    if (n === held || n.pinned) { n.vx = n.vy = 0; continue; }
     n.vx -= n.x * 0.004 * alpha; n.vy -= n.y * 0.004 * alpha;
     const v = Math.hypot(n.vx, n.vy);
     if (v > MAX_SPEED) { n.vx *= MAX_SPEED / v; n.vy *= MAX_SPEED / v; }
