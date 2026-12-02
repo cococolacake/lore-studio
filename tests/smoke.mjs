@@ -201,6 +201,23 @@ if (!(await page.$(".legend .colour-pick")) || await page.$(".legend button inpu
 await page.focus(".legend-toggle"); await page.keyboard.press("Space");
 if (!(await page.evaluate(() => document.activeElement?.matches(".legend-toggle")))) errors.push("Toggling a graph tag loses keyboard focus");
 await page.keyboard.press("Space");
+// a big graph with dots pinned on top of others settles without flinging anything across the screen
+const fling = await page.evaluate(async () => {
+  const { step } = await import("./js/graphforces.js");
+  const nodes = Array.from({ length: 300 }, (_, i) => ({ x: Math.cos(i * 2.4) * (60 + i * 3), y: Math.sin(i * 2.4) * (60 + i * 3), vx: 0, vy: 0, pinned: i % 5 === 0 }));
+  for (let i = 5; i < 300; i += 5) { nodes[i].x = nodes[i + 1].x; nodes[i].y = nodes[i + 1].y; }
+  const edges = nodes.slice(5).flatMap((n, i) => [[n, nodes[i % 5], "link"], [n, nodes[i % 3], "tag"]]);
+  let alpha = 1, worst = 0, last = 0;
+  for (let t = 0; t < 260; t++) {
+    const was = nodes.map((n) => [n.x, n.y]);
+    step(nodes, edges, { spacing: 1, tagPull: 1 }, alpha, null);
+    alpha *= 0.985;
+    const moved = Math.max(...nodes.map((n, i) => Math.hypot(n.x - was[i][0], n.y - was[i][1])));
+    worst = Math.max(worst, moved); if (t === 259) last = moved;
+  }
+  return { worst, last };
+});
+if (fling.worst > 31 || fling.last > 1) errors.push(`The graph's dots fling around or never settle: ${JSON.stringify(fling)}`);
 // a theme's --corner-shape reaches the app's corners, and circles stay round, pseudo-element ones too (#85)
 const shapes = await page.evaluate(() => CSS.supports("corner-shape", "bevel") && [[".input"], [".main", "::-webkit-scrollbar-thumb"], [".legend-row .ball"], [".switch .track", "::after"]]
   .map(([q, ps]) => getComputedStyle(document.querySelector(q), ps).getPropertyValue("corner-top-left-shape")));

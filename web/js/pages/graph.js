@@ -8,6 +8,7 @@ import { icon } from "../icons.js";
 import { switchEl, seg, rangeEl } from "../components.js";
 import { relInfo } from "../relations.js";
 import { cat, resolve, onThemeChange } from "../themecolors.js";
+import { step as forces } from "../graphforces.js";
 
 // tags have no meaning of their own, so with a theme's category colours they go round the rainbow in order
 const PALETTE = [cat(1, "#9381FF"), cat(2, "#FF94BE"), cat(3, "#75C97F"), cat(4, "#FFB48A"), cat(5, "#7DB7FF"), cat(6, "#F2D46B"), cat(7, "#C9A4FF"), cat(8, "#5CC8C2"), cat(1, "#E5626A"), cat(2, "#A3B59F"), cat(3, "#2F6BFF"), cat(4, "#D09A44")];
@@ -192,34 +193,7 @@ function graphView(canvas, tip, data, opts, colorOf, find, open, savePins) {
   }
 
   function step() {
-    const N = shown.length, sp = opts.spacing;
-    const push = 2600 * sp * sp;
-    for (let i = 0; i < N; i++) {
-      const a = shown[i];
-      for (let j = i + 1; j < N; j++) {
-        const b = shown[j];
-        let dx = a.x - b.x, dy = a.y - b.y;
-        let d2 = dx * dx + dy * dy || 0.01;
-        if (d2 > 250000 * sp * sp) continue;
-        const f = (push / d2) * alpha;
-        const d = Math.sqrt(d2);
-        dx /= d; dy /= d;
-        a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
-      }
-    }
-    for (const [a, b, k] of shownEdges) {
-      const tag = k === "tag";
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const f = ((d - (tag ? 110 : 85) * sp) / d) * (tag ? 0.012 * opts.tagPull : 0.035) * alpha;
-      a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
-    }
-    for (const n of shown) {
-      n.vx -= n.x * 0.004 * alpha; n.vy -= n.y * 0.004 * alpha;
-      if (n === drag || n.pinned) { n.vx = n.vy = 0; continue; }
-      n.x += n.vx; n.y += n.vy;
-      n.vx *= 0.6; n.vy *= 0.6;
-    }
+    forces(shown, shownEdges, opts, alpha, drag);
     alpha *= 0.985;
   }
 
