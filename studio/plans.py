@@ -40,6 +40,7 @@ expandable menus. Colours and fonts follow Lore Studio's theme.
     :::stat Goblin Boss | Small humanoid · AC 17 · HP 21   (a stat block: name, then the summary line)
     :::columns                                (blocks side by side: one :::col Title ... ::: per column)
     ![A caption](images/map.png)              (a picture, on a line of its own)
+    :::card John Doe | NPC                    (a card: "Key: value" lines, then "- item | price | left" rows, then notes)
 
 Heading options in {braces}: #id, .branch / .divine / .free (colour of the tag), tag="...", short="..." (index chip).
 A scene marked {always} isn't a scene to play: live mode keeps it on screen beside whichever scene is open.
@@ -275,6 +276,9 @@ def blocks(src):
             elif kind == "columns":
                 flush_gm()
                 out.append(_columns(body))
+            elif kind == "card":
+                flush_gm()
+                out.append(_card(arg, body))
             elif kind == "cast":
                 flush_gm()
                 items = []
@@ -304,6 +308,27 @@ def blocks(src):
 
 
 IMAGE = re.compile(r"^!\[([^\]]*)\]\(((?:images/|/c/|https?://)[^)\s]+)\)$")
+
+
+def _card(arg, body):
+    """A card for someone or something from the GM vault: name | what it is | its vault page (for live mode)."""
+    name, sub, ref = ([x.strip() for x in arg.split("|")] + ["", ""])[:3]
+    facts, rows, rest = [], [], []
+    for ln in body:
+        m = re.match(r"^([A-Z][\w ]{0,20}):\s+(.+)$", ln) if not rest else None
+        row = re.match(r"^\s*[-*]\s+(.+)$", ln) if not rest else None
+        if m:
+            facts.append(f'<dt>{E(m.group(1))}</dt><dd{" class=secret" if m.group(1).lower() == "secret" else ""}>{inline(m.group(2))}</dd>')
+        elif row:
+            item, price, left = ([x.strip() for x in row.group(1).split("|")] + ["", ""])[:3]
+            rows.append(f'<li data-item="{E(item)}"{" class=out" if left == "0" else ""}><span>{inline(item)}</span><span class="t">{inline(price)}</span>'
+                        f'<span class="t">{"sold out" if left == "0" else E(left) + " left" if left else ""}</span></li>')
+        elif ln.strip() or rest:
+            rest.append(ln)
+    where = f' data-vault="{E(ref)}"' if ref else ""
+    return (f'<div class="vcard"{where}><span class="nm">{inline(name)}</span>'
+            f'{f"<span class=ln>{inline(sub)}</span>" if sub else ""}{f"<dl>{chr(10).join(facts)}</dl>" if facts else ""}'
+            f'{f"<ul class=stock>{chr(10).join(rows)}</ul>" if rows else ""}{blocks_plain(chr(10).join(rest))}</div>')
 
 
 def _columns(body):
@@ -567,6 +592,11 @@ details.act .body{{padding:14px 16px 18px;display:flex;flex-direction:column;gap
 .cols{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:start}}
 .col{{display:flex;flex-direction:column;gap:16px;min-width:0}}
 .col-title{{margin:0;font-size:12px;font-family:var(--font);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}}
+.vcard{{border-radius:14px;background:var(--bg);padding:12px 16px;display:flex;flex-direction:column;gap:8px;font-size:15px}}
+.vcard .nm{{font-family:var(--display);font-weight:600;font-size:18px;color:var(--accent-text)}}.vcard .ln{{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:-6px}}
+.vcard dl{{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}}.vcard dt{{color:var(--muted);font-size:13px;padding-top:2px}}.vcard dd{{margin:0}}.vcard dd.secret{{color:var(--ember)}}
+.stock{{list-style:none;margin:0;padding:0}}.stock li{{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--line)}}
+.stock .t{{font-size:13px;color:var(--muted);white-space:nowrap}}.stock li.out>span:first-child{{text-decoration:line-through;color:var(--muted)}}
 figure.img{{margin:0;display:flex;flex-direction:column;gap:6px}}figure.img img{{max-width:100%;border-radius:14px;display:block}}
 figure.img figcaption{{font-size:13px;color:var(--muted)}}
 .kv{{font-size:13px;color:var(--muted);letter-spacing:.03em;font-style:normal}}
@@ -628,6 +658,9 @@ def render_scene(text, scene_id):
             ".gm li.done>.tickbox{background:var(--accent);box-shadow:none}"
             ".gm li.done>.tickbox::after{content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}"
             ".gm li.done{color:var(--muted)}.gm li.done>:not(.tickbox):not(ul):not(ol){text-decoration:line-through;text-decoration-color:var(--accent)}"
+            ".vcard[data-vault] .nm{cursor:pointer}.vcard[data-vault] .nm:hover{text-decoration:underline}"
+            ".stock li{grid-template-columns:1fr auto auto auto}.sellbtn{all:unset;box-sizing:border-box;padding:0 8px;border-radius:6px;font-size:12px;font-weight:700;"
+            "color:var(--accent-text);background:var(--accent-soft);cursor:pointer}.sellbtn:hover{box-shadow:0 0 0 1.5px currentColor}.sellbtn:focus-visible{box-shadow:0 0 0 2px var(--accent)}"
             ".cols{display:flex;flex-wrap:wrap}.col{flex:1 1 200px;position:relative}.col-title{padding-right:28px}"
             ".colbtn{all:unset;box-sizing:border-box;position:absolute;top:-4px;right:0;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;"
             "color:var(--muted);font-weight:700;cursor:pointer}.colbtn:hover{background:var(--accent-soft);color:var(--accent-text)}"

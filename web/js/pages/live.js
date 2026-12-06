@@ -119,12 +119,35 @@ export default {
       if (mine.length) clear(sessionHandouts, card({ title: "Handouts" }, h("div.stack.sm", mine.map((x) => handoutCard(ctx, x, { compact: true })))));
     }).catch(() => {});
     // {actor:…}, {table:…}, {scene:…}, {sound:…}, {handout:…} links in the plan run in Foundry
-    const wireLinks = (doc) => doc.querySelectorAll(".fl").forEach((el) => el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      // a {table:…} that's also one of Lore Studio's own tables rolls here, with or without Foundry
-      if (el.dataset.fl === "table" && tables.rollByName(el.dataset.name)) return;
-      fpanel.act(el.dataset.fl, el.dataset.name);
-    }));
+    const wireLinks = (doc) => {
+      doc.querySelectorAll(".fl").forEach((el) => el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        // a {table:…} that's also one of Lore Studio's own tables rolls here, with or without Foundry
+        if (el.dataset.fl === "table" && tables.rollByName(el.dataset.name)) return;
+        fpanel.act(el.dataset.fl, el.dataset.name);
+      }));
+      // cards from the GM vault: the name opens its page beside the scene, and a shop sells from its stock
+      doc.querySelectorAll(".vcard[data-vault]").forEach((cardEl) => {
+        const pid = cardEl.dataset.vault;
+        cardEl.querySelector(".nm").addEventListener("click", () => showPage(pid));
+        cardEl.querySelectorAll(".stock li:not(.out)").forEach((li) => {
+          const sell = doc.createElement("button");
+          sell.className = "sellbtn";
+          sell.textContent = "Sell";
+          sell.title = `The party buys one ${li.dataset.item}`;
+          sell.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            try {
+              await api.vault_sell(pid, li.dataset.item, sid);
+              toast(`Sold ${li.dataset.item}`, "", "good", "check", 2500);
+              loadScene();
+              loadAlways();
+            } catch (err) { toastError(err); }
+          });
+          li.append(sell);
+        });
+      });
+    };
 
     // ---- always up: the plan's {always} scene stays beside whichever scene is open
     const main = h("div.live-main", frame);
@@ -165,7 +188,7 @@ export default {
       try {
         const p = await api.plan(sid);
         planVersion = p.version;
-        editor = blockEditor({ text: p.text, sid, onlyScene: p.scenes.findIndex((x) => x.id === sc.id),
+        editor = blockEditor({ text: p.text, sid, vault: true, onlyScene: p.scenes.findIndex((x) => x.id === sc.id),
           onChange: (t) => { unsaved = t; clearTimeout(saveTimer); saveTimer = setTimeout(() => saveEdit().catch(toastError), 600); } });
         clear(main, editor.el);
         clear(rearrangeBtn, icon("check"), "Done");

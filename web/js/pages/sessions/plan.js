@@ -69,7 +69,7 @@ export async function planTab(ctx, body, s) {
   // one plan, two views of it: blocks you drag, or the Markdown itself. Whichever is showing holds the latest text.
   let view = store.get("planView", "blocks");
   const ta = h("textarea.input.editor.plan-editor", { value: plan.text, spellcheck: true });
-  const blocks = blockEditor({ text: plan.text, sid: s.id, onChange: () => edited() });
+  const blocks = blockEditor({ text: plan.text, sid: s.id, vault: true, onChange: () => edited() });
   const text = () => (view === "blocks" ? blocks.getText() : ta.value);
   const countEl = h("span.small.faint.grow");
   const drawCount = (w) => {

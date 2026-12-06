@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from .. import banners, playersite, maps, recipes
+from .. import banners, playersite, maps, recipes, vault
 from ..util import Task, open_in_explorer
 
 
@@ -156,17 +156,56 @@ class LoreApi:
     # ---- live mode: NPC cards and random tables ---------------------------------------------
 
     def npc_cards(self, ids):
+        """Cards for live mode. A player page's card is the GM vault's NPC entry about it, so nothing secret sits on the page."""
         c = self._camp()
+        about = {e["about"]: e for e in vault.entries(c) if e["kind"] == "npc" and e["about"]}
         out = []
         for pid in ids or []:
             try:
-                out.append(c.npc_card(pid))
+                card = c.npc_card(pid)
             except Exception:
-                pass
+                continue
+            if pid in about:
+                card.update(about[pid]["fields"])
+            out.append(card)
         return out
 
     def save_npc_card(self, pid, fields):
-        return self._camp().save_npc_card(pid, fields)
+        """Saves a card to the GM vault: on the entry itself, or on the entry about this page (made if there isn't one)."""
+        c = self._camp()
+        e = vault.entry(c, pid) if pid.startswith(vault.ROOT + "/") else next((x for x in vault.for_page(c, pid) if x["kind"] == "npc"), None)
+        e = e or {"kind": "npc", "title": c.read_page(pid)["meta"]["title"], "about": pid, "fields": {}}
+        vault.save(c, {**e, "kind": "npc", "fields": {**e["fields"], **{k: v for k, v in (fields or {}).items() if k in c.CARD_FIELDS}}})
+        return self.npc_cards([pid])[0]
 
     def random_tables(self):
         return self._camp().tables()
+
+    # ---- the GM vault ---------------------------------------------------------------------------
+
+    def vault_list(self):
+        return vault.entries(self._camp())
+
+    def vault_entry(self, pid):
+        return vault.entry(self._camp(), pid)
+
+    def vault_save(self, data):
+        return vault.save(self._camp(), data)
+
+    def vault_for(self, pid):
+        return vault.for_page(self._camp(), pid)
+
+    def vault_ref(self, sid, pid):
+        return vault.ref_block(self._camp(), sid, pid)
+
+    def vault_sell(self, pid, item, sid=None):
+        c = self._camp()
+        label = vault.session_label(next(s for s in c.sessions() if s["id"] == sid)) if sid else ""
+        return vault.sell(c, pid, item, label)
+
+    def vault_uses(self, pid):
+        """The sessions whose plans point at this entry: [{id, label}]."""
+        return [{"id": s["id"], "label": vault.session_label(s)} for s, _ in vault.uses(self._camp(), pid)]
+
+    def vault_draft(self, kind, title, about=""):
+        return vault.draft(self._camp(), kind, title, about)

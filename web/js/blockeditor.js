@@ -5,6 +5,7 @@ import { api } from "./api.js";
 import { h, btn, clear, toast, toastError } from "./dom.js";
 import { icon } from "./icons.js";
 import { parsePlan, dumpPlan, frontGet, frontSet, SCENE_KINDS, sceneKind } from "./planblocks.js";
+import { vaultForm, VAULT_KINDS, VAULT_FIELDS } from "./vault.js";
 
 // type: [name, icon, hint shown while the block is empty, hint for the line beside the name]
 const KINDS = {
@@ -19,6 +20,7 @@ const KINDS = {
   cast: ["Cast", "users", "**The Lantern Watch** Jane Roe (scout), John Doe (fighter)"],
   image: ["Picture", "image"],
   columns: ["Columns", "columns"],
+  vault: ["From the vault", "book"],
 };
 const fenced = (type, body = "") => () => ({ type, arg: "", body });
 const PALETTE = [
@@ -34,14 +36,18 @@ const autoGrows = CSS.supports("field-sizing", "content");
 const add = (el, ...kids) => el.append(...kids.flat().filter(Boolean));
 
 /**
- * blockEditor({ text, sid, onChange, onlyScene }) -> { el, getText, setText, insertMarkdown, undo, destroy }
+ * blockEditor({ text, sid, onChange, onlyScene, vault }) -> { el, getText, setText, insertMarkdown, undo, destroy }
  * onlyScene: show just the nth scene that has a heading (live mode rearranges one scene at a time).
+ * vault: show the GM vault's shelf, to drag NPCs, items and shops into scenes.
  */
-export function blockEditor({ text, sid, onChange, onlyScene = null }) {
+export function blockEditor({ text, sid, onChange, onlyScene = null, vault = false }) {
   let doc = parsePlan(text);
   let sortables = [], menu = null, focusOn = null, lastArr = null;
+  let vaultList = null, vaultById = new Map();
+  const dragging = { animation: 150, forceFallback: true, fallbackOnBody: true, fallbackTolerance: 4, swapThreshold: 0.65, ghostClass: "be-ghost" };
   const undoStack = [];
   const root = h("div.be");
+  let shelfSortable = null;
 
   const changed = () => onChange?.(dumpPlan(doc));
   const snapshot = () => {
@@ -105,7 +111,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
     };
     const drawList = () => {
       const q = filter.value.trim().toLowerCase();
-      shown = PALETTE.filter(([name]) => name.toLowerCase().includes(q));
+      shown = [...PALETTE, ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id)])].filter(([name]) => name.toLowerCase().includes(q));
       at = Math.min(at, Math.max(0, shown.length - 1));
       clear(list, shown.length ? shown.map((p, i) => h("button.be-menu-item", { type: "button", role: "option", class: i === at ? "on" : "", "aria-selected": i === at,
         onclick: () => choose(p), onmousemove: () => { if (at !== i) { at = i; drawList(); } } }, icon(p[1]), h("span", p[0])))
@@ -151,6 +157,66 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
     b.classList.add("be-add");
     return b;
   };
+
+  // ---- the GM vault: a shelf of entries to drag in, and the blocks that point at them --------
+
+  const shelfList = h("div.be-shelf-list");
+  const shelf = h("div.be-shelf", h("div.be-head", h("span.be-kind", icon("book"), "GM vault"), h("div.spacer"),
+    ["npc", "item", "shop"].map((k) => btn(VAULT_KINDS[k][0], { icon: "plus", size: "sm", kind: "ghost", title: `Make a new ${VAULT_KINDS[k][0].toLowerCase()} in the vault`,
+      onclick: async () => { const e = await vaultForm({ kind: k }); if (e) { await loadVault(); addRef(e.id); } } }))), shelfList);
+  function drawShelf() {
+    clear(shelfList, vaultList?.length ? vaultList.map((e) => {
+      const chip = h("button.be-chip", { type: "button", title: "Drag into a scene, or click to add it where the cursor last was", onclick: () => addRef(e.id) }, icon(VAULT_KINDS[e.kind][1]), h("span", e.title));
+      chip._block = { type: "vault", arg: e.id, body: "" };
+      return chip;
+    }) : h("p.small.faint", { style: { margin: 0 } }, vaultList ? "Nothing here yet. Make an NPC, an item or a shop, then drop it into a scene." : "Loading…"));
+  }
+  async function loadVault() {
+    vaultList = await api.vault_list().catch(() => []);
+    vaultById = new Map(vaultList.map((e) => [e.id, e]));
+    drawShelf();
+    if ([...root.querySelectorAll(".be-vault")].length) draw();
+  }
+  /** What an entry was changed to in the latest earlier session carries over to this one. */
+  async function carryOver(b) {
+    const md = await api.vault_ref(sid, b.arg).catch(() => "");
+    const body = md.split("\n").slice(1, -2).join("\n");
+    if (!body || b.body) return;
+    b.body = body;
+    draw();
+    changed();
+  }
+  function vaultRef(pid) {
+    const b = { type: "vault", arg: pid, body: "" };
+    carryOver(b);
+    return b;
+  }
+  function addRef(pid) {
+    const arr = target(), b = vaultRef(pid);
+    mutate(() => { arr.push(b); focusOn = b; });
+  }
+  function vaultBlock(el, b, del) {
+    const e = vaultById.get(b.arg);
+    if (!e) {
+      return add(el, h("div.be-head", h("span.be-kind", icon("book"), "From the vault"), h("b.grow", b.arg.split("/").pop()), del),
+        h("p.small.faint", { style: { margin: 0 } }, vaultList ? "Not in the vault any more." : "Loading…"));
+    }
+    const tweaks = new Map(b.body.split("\n").map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1].toLowerCase(), m[2]]));
+    const tweak = (k, v) => {
+      if (v.trim()) tweaks.set(k, v.trim().replace(/\s+/g, " ")); else tweaks.delete(k);
+      b.body = [...tweaks].map(([key, val]) => `${key}: ${val}`).join("\n");
+      changed();
+    };
+    const [kindName, ic] = VAULT_KINDS[e.kind];
+    add(el, h("div.be-head", h("span.be-kind", icon(ic), kindName), h("b.grow", e.title),
+      btn("Edit", { icon: "edit", size: "sm", kind: "ghost", title: "Change it in the vault, for every session", onclick: async () => { if (await vaultForm(e)) { await loadVault(); changed(); } } }), del),
+    e.kind === "npc" ? [h("div.be-tweaks", VAULT_FIELDS.npc.map(([k, label]) => h("label.be-tweak", h("span", label),
+      h("input.be-label", { value: tweaks.get(k) || "", placeholder: e.fields[k] || "Not set", onfocus: snapshot, oninput: (ev) => tweak(k, ev.target.value) })))),
+    h("p.tiny.faint", { style: { margin: 0 } }, "Type over a line to change it for this session only.")]
+      : h("p.small.faint", { style: { margin: 0 } }, e.kind === "shop"
+        ? [e.owner_title ? `Run by ${e.owner_title}. ` : "", `${e.stock.length} thing${e.stock.length === 1 ? "" : "s"} for sale.`]
+        : [...Object.values(e.fields).filter(Boolean), e.notes.split("\n")[0]].filter(Boolean).join(" · ")));
+  }
 
   // ---- one block ----------------------------------------------------------------------------
 
@@ -202,6 +268,9 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
       add(el, h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"), del),
         h("img.be-img", { src: imageUrl(b.src), alt: b.alt }),
         h("input.input.sm", { value: b.alt, placeholder: "Caption (optional)", "aria-label": "Caption", onfocus: snapshot, oninput: (e) => { b.alt = e.target.value; changed(); } }));
+    } else if (b.type === "vault") {
+      el.classList.add("be-vault");
+      vaultBlock(el, b, del);
     } else if (b.type === "columns") {
       add(el, h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"),
         btn("Add a column", { icon: "plus", size: "sm", kind: "ghost", onclick: () => mutate(() => b.cols.push({ title: "", blocks: [] })) }), del),
@@ -270,11 +339,11 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
     for (const s of sortables) s.destroy();
     const scenes = h("div.be-scenes", shownScenes().map(sceneEl));
     const hasAlways = doc.scenes.some((s) => sceneKind(s.attrs) === "always");
-    clear(root, onlyScene == null ? details() : null, scenes,
+    clear(root, vault ? shelf : null, onlyScene == null ? details() : null, scenes,
       onlyScene == null ? h("div.row", btn("Add a scene", { icon: "plus", size: "sm", onclick: () => mutate(() => { doc.scenes.push(focusOn = { title: "New Scene", attrs: "", blocks: [] }); }) }),
         hasAlways ? null : btn("Add an Always up column", { icon: "columns", size: "sm", kind: "ghost", title: "A column that stays on screen in live mode, whatever scene is open",
           onclick: () => mutate(() => { const note = { type: "note", arg: "", body: "" }; doc.scenes.push({ title: "Always up", attrs: "always", blocks: [note] }); focusOn = note; }) })) : null);
-    const common = { animation: 150, forceFallback: true, fallbackOnBody: true, fallbackTolerance: 4, swapThreshold: 0.65, ghostClass: "be-ghost", onStart: snapshot };
+    const common = { ...dragging, onStart: snapshot };
     sortables = [...root.querySelectorAll(".be-list")].map((l) => new Sortable(l, { ...common, draggable: ".be-block", handle: ".be-grip", onEnd: sync,
       // only blocks go in a block list (never a whole scene), and columns don't go inside columns
       group: { name: "blocks", put: (to, from, dragged) => !!dragged._block && !(dragged._block.type === "columns" && to.el.closest(".be-col")) } }));
@@ -308,6 +377,19 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
   document.addEventListener("keydown", onKey);
 
   draw();
+  if (vault) {
+    drawShelf();
+    loadVault();
+    // a chip dragged off the shelf leaves a copy behind and becomes a block where it lands
+    shelfSortable = new Sortable(shelfList, { ...dragging, sort: false, draggable: ".be-chip", group: { name: "blocks", pull: "clone", put: false }, onStart: snapshot,
+      onEnd: (evt) => {
+        if (evt.to === evt.from) return;
+        sync({ from: evt.to, to: evt.to });
+        carryOver(evt.item._block);
+        draw();
+        drawShelf();
+      } });
+  }
   return {
     el: root,
     getText: () => dumpPlan(doc),
@@ -323,6 +405,6 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
       });
     },
     undo,
-    destroy() { closeMenu(); document.removeEventListener("keydown", onKey); for (const s of sortables) s.destroy(); },
+    destroy() { closeMenu(); document.removeEventListener("keydown", onKey); for (const s of sortables) s.destroy(); shelfSortable?.destroy(); },
   };
 }

@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from .. import campaign, frontmatter, obs, plans, recaps, settings, transcription
+from .. import campaign, frontmatter, obs, plans, recaps, settings, transcription, vault
 from ..banners import IMAGE_TYPES
 from ..util import Task, read_json, write_json
 
@@ -46,7 +46,7 @@ class SessionsApi:
     def _plan_html(self, sid, text):
         c = self._camp()
         s = c.read_session(sid)
-        return plans.render(text, c.name, s.get("number"))
+        return plans.render(vault.expand(c, text, sid), c.name, s.get("number"))
 
     @staticmethod
     def _in_app(sid, html):
@@ -220,7 +220,7 @@ class SessionsApi:
     def live_scene(self, sid, scene_id):
         c = self._camp()
         f = c.session_dir(sid) / "plan.md"
-        return self._in_app(sid, plans.render_scene(f.read_text(encoding="utf-8") if f.exists() else "", scene_id))
+        return self._in_app(sid, plans.render_scene(vault.expand(c, f.read_text(encoding="utf-8"), sid) if f.exists() else "", scene_id))
 
     def live_update(self, sid, patch):
         """patch: {"current": id, "finished": {scene: bool}, "ticks": {scene: [i...]}, "ticked_text": {...}} merged into live.json.

@@ -1001,10 +1001,10 @@ class Campaign:
 
     # ---- live mode: NPC cards and random tables --------------------------------------------
 
-    CARD_FIELDS = ("look", "voice", "wants", "secret")
+    CARD_FIELDS = ("look", "voice", "persona", "wants", "secret")
 
     def npc_card(self, pid):
-        """What a GM needs about an NPC at a glance: the card fields from its frontmatter (look, voice, wants, secret)
+        """What a GM needs about an NPC at a glance: the card fields from its frontmatter (look, voice, persona, wants, secret)
         and, when they're empty, the first paragraph of the page."""
         page = self.read_page(pid)
         meta = page["meta"]
