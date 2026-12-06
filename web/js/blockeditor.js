@@ -389,9 +389,17 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       const mark = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && { b: "**", i: "*" }[e.key.toLowerCase()];
       if (mark) {
         e.preventDefault();
-        const [from, to] = [ta.selectionStart, ta.selectionEnd];
-        ta.setRangeText(mark + ta.value.slice(from, to) + mark, from, to);
-        ta.setSelectionRange(from + mark.length, to + mark.length);
+        const [from, to] = [ta.selectionStart, ta.selectionEnd], v = ta.value, n = mark.length;
+        // how many stars sit right around the selection: bold is two, italic is one, both is three
+        const around = Math.min(v.slice(0, from).match(/\**$/)[0].length, v.slice(to).match(/^\**/)[0].length);
+        const on = n === 2 ? around >= 2 : around % 2 === 1;      // pressing it again takes the mark off
+        if (on) {
+          ta.setRangeText(v.slice(from, to), from - n, to + n);
+          ta.setSelectionRange(from - n, to - n);
+        } else {
+          ta.setRangeText(mark + v.slice(from, to) + mark, from, to);
+          ta.setSelectionRange(from + n, to + n);
+        }
         ta.dispatchEvent(new Event("input"));
         return;
       }
