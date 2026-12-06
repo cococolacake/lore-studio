@@ -275,3 +275,10 @@
   content: ""; position: absolute; left: var(--s3); right: var(--s3); top: -1px; height: 1px; background: var(--line); pointer-events: none;
 }
 [data-style="glass"] .list-row.click:hover::before, [data-style="glass"] .list-row.click:hover + .list-row.click::before { opacity: 0; }
+
+/* a plan's scenes and vault shelf, and live mode's scene and Always up panels, are glass like cards */
+[data-style="glass"] :is(.be-scene, .be-shelf, .live-main, .live-always) { background: var(--glass); border: 1px solid var(--edge); box-shadow: var(--highlight), var(--shadow-md); }
+[data-style="glass"][data-glass="full"] :is(.be-scene, .be-shelf, .live-main, .live-always) { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+[data-style="glass"][data-glass="off"] :is(.be-scene, .be-shelf, .live-main, .live-always),
+[data-style="glass"][data-simple] :is(.be-scene, .be-shelf, .live-main, .live-always) { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-style="glass"] :is(.be-page, .live-main) .be-scene { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }

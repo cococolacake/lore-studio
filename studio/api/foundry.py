@@ -1,7 +1,7 @@
 """Foundry VTT: the bridge module, sending pages and recaps, live-mode actions and the music downloader."""
 from pathlib import Path
 
-from .. import campaign, foundry, music, recipes, settings
+from .. import campaign, foundry, music, recipes, settings, vault
 from ..util import Task, open_in_explorer
 
 
@@ -108,6 +108,18 @@ class FoundryApi:
         if volume is not None:
             args["volume"] = max(0.0, min(1.0, float(volume)))
         return foundry.request("preview_sound", args)
+
+    def foundry_buyers(self):
+        """Who a shop can sell to: the players' characters and group sheets, with what they can spend (in copper)."""
+        return foundry.request("buyers")
+
+    def foundry_sell(self, buyer, name, price=""):
+        """Hand an item to a character or group sheet in Foundry and take its price from their coins.
+        A price that isn't coins ("a favour") hands the item over and takes nothing."""
+        return foundry.request("sell_item", {"buyer": buyer, "name": name, "cost": vault.price_cp(price)})
+
+    def price_cp(self, price):
+        return vault.price_cp(price)
 
     def foundry_log(self, sid):
         return foundry.read_log(self._camp(), sid, limit=500)

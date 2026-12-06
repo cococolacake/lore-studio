@@ -46,7 +46,17 @@ def test_a_shop_remembers_what_it_sold_unless_it_restocks(a):
     assert a.vault_sell(shop["id"], "Lantern oil")["stock"][1]["qty"] is None                         # plenty stays plenty
     restocking = a.vault_save({**after, "restocks": True, "stock": [{"name": "Rope", "price": "1 gp", "qty": 2}]})
     assert restocking["sold"] == after["sold"] + ["Sold Lantern oil"]                                # editing keeps the sales
-    assert a.vault_sell(shop["id"], "Rope", sid)["stock"][0]["qty"] == 2
+    # a shop that restocks is full again each session, and still runs out during one
+    with pytest.raises(campaign.CampaignError):
+        a.vault_sell(shop["id"], "Rope", sid)                                                       # session 7 already bought both
+    s8 = a._campaign.create_session("Back again", 8)
+    a.save_plan(s8, f"## Market\n:::vault {shop['id']}\n:::\n")
+    assert "2 left" in a.live_scene(s8, "s1")
+    sold = a.vault_sell(shop["id"], "Rope", s8)
+    assert sold["left"] == 1 and sold["stock"][0]["qty"] == 2 and "1 left" in a.live_scene(s8, "s1")
+    a.vault_sell(shop["id"], "Rope", s8)
+    assert "sold out" in a.live_scene(s8, "s1")
+    assert [vault.price_cp(x) for x in ("50 gp", "1,200 gp 5 sp", "2pp and 3 cp", "a favour", "5", "")] == [5000, 120050, 2003, None, None, None]
 
 
 def test_plans_show_vault_cards_and_changes_carry_to_later_sessions(a):

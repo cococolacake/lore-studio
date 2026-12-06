@@ -157,8 +157,24 @@ def save(camp, data):
     return entry(camp, pid)
 
 
+def price_cp(text):
+    """A price like "50 gp" or "1,200 gp 5 sp" in copper pieces. None when it isn't coins ("a favour")."""
+    worth = {"pp": 1000, "gp": 100, "ep": 50, "sp": 10, "cp": 1}
+    parts = re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*(pp|gp|ep|sp|cp)\b", (text or "").lower())
+    left = re.sub(r"(\d[\d,]*(?:\.\d+)?)\s*(pp|gp|ep|sp|cp)\b|[\s,]|and", "", (text or "").lower())
+    return round(sum(float(n.replace(",", "")) * worth[c] for n, c in parts)) if parts and not left else None
+
+
+def _left(row, sold, session, restocks):
+    """How many of an item can still be bought. A shop that restocks starts each session full, so only this session's sales count."""
+    if row["qty"] is None:
+        return None
+    return max(0, row["qty"] - sold.count(f"{session}: sold {row['name']}")) if restocks else row["qty"]
+
+
 def sell(camp, pid, item, session=""):
-    """One of an item sold. A shop that restocks keeps its numbers; either way the sale is noted."""
+    """One of an item sold, and noted under "## Sold". A shop that restocks keeps the number on its page
+    and is back to it next session; any other shop has one fewer for good. Returns the entry, with "left"."""
     meta, body = _read(camp, pid)
     if meta.get("vault") != "shop":
         raise CampaignError("Only a shop sells things.")
@@ -166,13 +182,14 @@ def sell(camp, pid, item, session=""):
     row = next((s for s in stock if s["name"] == item), None)
     if not row:
         raise CampaignError(f"{item} isn't in this shop's stock.")
-    if row["qty"] == 0:
+    restocks = bool(meta.get("restocks"))
+    if _left(row, sold, session, restocks) == 0:
         raise CampaignError(f"{item} is sold out.")
-    if row["qty"] is not None and not meta.get("restocks"):
+    if row["qty"] is not None and not restocks:
         row["qty"] -= 1
     sold.append(f"{session}: sold {item}" if session else f"Sold {item}")
     camp.write_page(pid, meta, _shop_body(_notes(body), stock, sold, _parts(body)[2]))
-    return entry(camp, pid)
+    return {**entry(camp, pid), "left": _left(row, sold, session, restocks)}
 
 
 # ---- in session plans ---------------------------------------------------------------------
@@ -226,10 +243,11 @@ def expand(camp, text, sid=None):
             been = [session_label(s) for s, _ in uses(camp, e["id"]) if s["id"] != sid]
             lines += [f"Where: {', '.join(e['maps'])}"] if e["maps"] else []
             lines += [f"Visited: {', '.join(been)}"] if been else []
-            here = next((session_label(s) for s in camp.sessions() if s["id"] == sid), None)
+            here = next((session_label(s) for s in camp.sessions() if s["id"] == sid), "")
             sold = [x.split(": sold ", 1)[1] for x in e["sold"] if here and x.startswith(here + ": sold ")]
             lines += ["Sold: " + ", ".join(f"{n} ×{sold.count(n)}" if sold.count(n) > 1 else n for n in dict.fromkeys(sold))] if sold else []
-            lines += [f"- {s['name']} | {s['price']} | {'' if s['qty'] is None else s['qty']}" for s in e["stock"]]
+            left = [_left(s, e["sold"], here, e["restocks"]) for s in e["stock"]]
+            lines += [f"- {s['name']} | {s['price']} | {'' if n is None else n}" for s, n in zip(e["stock"], left)]
         elif e["notes"]:
             # the notes sit inside a scene: a heading of theirs mustn't start a new one, and a fence mustn't close the card
             lines += ["", *(re.sub(r"^#{1,2}\s", "### ", ln) for ln in e["notes"].split("\n") if not ln.startswith(":::"))]

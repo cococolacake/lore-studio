@@ -6,6 +6,7 @@
 import { registerScenerySettings, startScenery, showScenery, isScenery, sceneryInfo } from "./scenery.mjs";
 import { registerSoundscapeSettings, startSoundscape } from "./soundscape.mjs";
 import { fabricateHandlers } from "./fabricate.mjs";
+import { shopHandlers } from "./shop.mjs";
 
 const ID = "lore-studio-bridge";
 const queue = [];
@@ -381,6 +382,7 @@ function featuresOf(actor) {
 
 const handlers = {
   ...fabricateHandlers,
+  ...shopHandlers,
   async roll_table(a) {
     const t = game.tables.get(a.id) || game.tables.getName(a.name);
     if (!t) throw new Error("That roll table isn't in this world.");

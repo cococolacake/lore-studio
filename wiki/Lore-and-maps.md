@@ -19,7 +19,7 @@ Your side of the campaign: **NPCs** (look, voice, persona, wants, secret), **ite
 
 - **Drop them into session plans**: the plan editor has a GM vault shelf. Drag an entry into a scene, or click it. The plan shows its card, and so does live mode.
 - **Change an NPC for one session**: type over a line of their card in the plan (a disguise, a new want). The vault stays as it was, earlier sessions keep what they had, and the next session you add them to starts from your latest change.
-- **Shops sell**: in live mode each item has a **Sell** button. The shop remembers what's gone and notes the sale, unless you switch on **Restocks between visits**.
+- **Shops sell**: in live mode each item has a **Sell** button. The shop remembers what's gone and notes the sale. With **Restocks between visits** on, it's full again next session. With Foundry connected, Sell asks who is buying: the item goes on that character's sheet (or the party's group sheet) and the price comes off their coins. Foundry uses an item of the same name from your world or a compendium, and makes a plain one if there isn't one.
 - **Linked to a player page**: an entry can be about a lore page. That page then shows a GM-only **From the vault** panel, and nothing is written on the page itself.
 - **Draft** asks the AI to fill in the empty fields from your lore. You check them before saving.
 

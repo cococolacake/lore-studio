@@ -1,7 +1,7 @@
 // Live mode: run the session from here. The current scene, beats to tick off, a timestamped scratchpad,
 // quick lore lookup, and OBS controls. What you tick and note feeds the recap draft afterwards.
 import { api } from "../api.js";
-import { h, btn, card, clear, empty, toast, toastError, store } from "../dom.js";
+import { h, btn, card, clear, empty, modal, toast, toastError, store } from "../dom.js";
 import { icon } from "../icons.js";
 import { render } from "../markdown.js";
 import { liveWorldCard } from "./calendar.js";
@@ -161,9 +161,18 @@ export default {
           sell.addEventListener("click", async (e) => {
             e.stopPropagation();
             try {
-              const shop = await api.vault_sell(pid, li.dataset.item, sid);
-              const left = shop.stock.find((x) => x.name === li.dataset.item)?.qty;
-              toast(`Sold ${li.dataset.item}`, left == null ? "Noted on the shop's card." : left ? `${left} left.` : "That was the last one.", "good", "check", 3500);
+              const item = li.dataset.item;
+              // with Foundry connected, a sale can also hand the item to a character and take the coins
+              const deal = fpanel.connected() ? await askBuyer(item, li.querySelector(".t")?.textContent || "") : {};
+              if (!deal) return;
+              const got = deal.buyer ? await api.foundry_sell(deal.buyer, item, deal.price) : null;
+              const shop = await api.vault_sell(pid, item, sid);
+              toast(got ? `Sold ${item} to ${got.buyer}` : `Sold ${item}`, [
+                got ? (got.paid ? `Paid ${coins(got.paid)}.` : "No coins taken.") : "",
+                got?.short ? `${coins(got.short)} short.` : "",
+                got?.from === "new" ? "Foundry had no item by that name, so a plain one was made." : "",
+                shop.left == null ? (got ? "" : "Noted on the shop's card.") : shop.left ? `${shop.left} left.` : "That was the last one.",
+              ].filter(Boolean).join(" "), "good", "check", 6000);
               loadScene();
               loadAlways();
             } catch (err) { toastError(err); }
@@ -172,6 +181,35 @@ export default {
         });
       });
     };
+
+    const coins = (cp) => [[100, "gp"], [10, "sp"], [1, "cp"]].map(([w, c]) => { const n = Math.floor(cp / w); cp %= w; return n ? `${n} ${c}` : ""; }).filter(Boolean).join(" ") || "0 gp";
+    /** Who is buying, and for how much. {buyer, price}, {} to only note the sale, or null when cancelled. */
+    async function askBuyer(item, price) {
+      const buyers = await api.foundry_buyers().catch(() => []);
+      if (!buyers.length) return {};
+      const key = `liveBuyer:${sid}`;
+      const who = h("select.select", { "aria-label": "Who is buying" },
+        h("option", { value: "" }, "Nobody in Foundry: only note the sale"),
+        buyers.map((b) => h("option", { value: b.id, selected: b.id === store.get(key) }, `${b.name}${b.group ? " (party)" : ""} · ${coins(b.funds)}`)));
+      const cost = h("input.input", { value: price, placeholder: "Free", "aria-label": "Price" });
+      const warn = h("div.help");
+      const check = async () => {
+        const b = buyers.find((x) => x.id === who.value), cp = await api.price_cp(cost.value).catch(() => null);
+        warn.textContent = !b ? "" : cp == null ? (cost.value.trim() ? "That isn't a price in coins, so no coins are taken." : "No coins are taken.")
+          : cp > b.funds ? `${b.name} only has ${coins(b.funds)}. They'll pay what they have and you can settle the rest at the table.` : "";
+      };
+      who.addEventListener("change", check);
+      cost.addEventListener("input", () => { clearTimeout(cost._t); cost._t = setTimeout(check, 250); });
+      check();
+      const ok = await modal(`Sell ${item}`, h("div.stack",
+        h("div.field", h("label", "Who is buying"), who),
+        h("div.field", h("label", "Price"), cost, warn),
+        h("p.tiny.faint", { style: { margin: 0 } }, "The buyer gets the item on their sheet in Foundry and the coins come off it.")),
+      [{ label: "Cancel", kind: "ghost", value: false }, { label: "Sell", kind: "primary", icon: "check", value: true }]);
+      if (!ok) return null;
+      store.set(key, who.value);
+      return who.value ? { buyer: who.value, price: cost.value } : {};
+    }
 
     // ---- always up: the plan's {always} scene stays beside whichever scene is open
     const main = h("div.live-main", frame);

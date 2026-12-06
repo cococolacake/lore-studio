@@ -568,7 +568,10 @@ def css(accent=ACCENT["accent"], accent_text=ACCENT["accent_text"], accent_soft=
 @media (prefers-color-scheme:dark){{:root:not([data-theme=light]){{{vars_for('dark', True)}color-scheme:dark}}}}
 *{{box-sizing:border-box}}
 body{{margin:0;background:var(--bg);color:var(--fg);font:16.5px/1.62 var(--font);padding:0 max(16px,env(safe-area-inset-left)) 64px}}
-.wrap{{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:40px}}
+.wrap{{max-width:780px;margin:0 auto}}.main{{display:flex;flex-direction:column;gap:40px;min-width:0}}
+.wrap.split{{max-width:1140px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}}
+aside.always{{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;margin-top:44px;display:flex;flex-direction:column;gap:16px;padding:1px}}
+@media (max-width:900px){{.wrap.split{{grid-template-columns:1fr}}aside.always{{position:static;max-height:none;margin-top:0}}}}
 header.top{{padding-top:44px;display:flex;flex-direction:column;gap:10px}}
 .eyebrow,.tag{{font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}}
 h1,h2,h3{{font-family:var(--display);font-weight:600;line-height:1.2;margin:0;letter-spacing:-.015em;text-wrap:balance}}
@@ -641,7 +644,7 @@ figure.img figcaption{{font-size:13px;color:var(--muted)}}
 .fl.fl-actor{{background:color-mix(in srgb,#E5626A 16%,transparent);color:#B5384A}}.fl.fl-table{{background:color-mix(in srgb,#F0A04B 18%,transparent);color:#A0601B}}.fl.fl-sound{{background:color-mix(in srgb,#3FA9A3 16%,transparent);color:#1E7A75}}.fl.fl-handout{{background:color-mix(in srgb,#4A90E2 16%,transparent);color:#2F6DB5}}
 .live .fl{{cursor:pointer}}.live .fl:hover{{filter:brightness(.95);box-shadow:0 0 0 1.5px currentColor}}
 code{{font-size:.9em;background:var(--bg);padding:1px 5px;border-radius:5px}}
-@media print{{nav.index{{position:static}}section.scene{{box-shadow:none;border:1px solid #ddd;break-inside:avoid-page}}}}
+@media print{{.wrap.split{{display:block}}aside.always{{position:static;max-height:none}}nav.index{{position:static}}section.scene{{box-shadow:none;border:1px solid #ddd;break-inside:avoid-page}}}}
 @media (prefers-reduced-motion:no-preference){{html{{scroll-behavior:smooth}}}}
 {NOTES_IN_APP}"""
 
@@ -658,21 +661,24 @@ def render(text, campaign_name="", number=None):
     full_title = f"Session {number}: {title}" if number is not None and number != "" else title
     eyebrow = meta.get("eyebrow") or campaign_name
     lede = meta.get("lede") or ""
-    nav = "".join(f'<a href="#{E(sc["id"])}">{E(sc["short"])}</a>' for sc in scenes if not sc["attrs"].get("intro"))
-    secs = []
+    nav = "".join(f'<a href="#{E(sc["id"])}">{E(sc["short"])}</a>' for sc in scenes if not sc["attrs"].get("intro") and not sc["attrs"].get("always"))
+    secs, side = [], []
     for sc in scenes:
         if sc["attrs"].get("intro"):
             secs.append(f'<section class="scene" id="intro">{blocks(sc["body"])}</section>')
             continue
         body = _scene_body(sc)
         kind = f' {E(sc["kind"])}' if sc.get("kind") else ""
-        secs.append(f'<section class="scene" id="{E(sc["id"])}"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
-                    f'<h2>{inline(sc["title"])}</h2></div>{body}</section>')
+        (side if sc["attrs"].get("always") else secs).append(
+            f'<section class="scene" id="{E(sc["id"])}"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
+            f'<h2>{inline(sc["title"])}</h2></div>{body}</section>')
+    # the Always up scene sits beside the others and stays put while they scroll, as it does in live mode
+    always = f'<aside class="always">{"".join(side)}</aside>' if side else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>{E(full_title)}</title><style>{css()}</style></head><body>"
-            f'<div class="wrap"><header class="top">{f"<span class=eyebrow>{E(eyebrow)}</span>" if eyebrow else ""}<h1>{E(full_title)}</h1>'
+            f'<div class="{"wrap split" if side else "wrap"}"><div class="main"><header class="top">{f"<span class=eyebrow>{E(eyebrow)}</span>" if eyebrow else ""}<h1>{E(full_title)}</h1>'
             f'{f"<p class=lede>{inline(lede)}</p>" if lede else ""}</header>'
-            f'{f"<nav class=index aria-label=Scenes>{nav}</nav>" if nav else ""}{"".join(secs)}</div></body></html>')
+            f'{f"<nav class=index aria-label=Scenes>{nav}</nav>" if nav else ""}{"".join(secs)}</div>{always}</div></body></html>')
 
 
 def render_scene(text, scene_id):
