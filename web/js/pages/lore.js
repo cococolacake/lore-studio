@@ -154,6 +154,8 @@ async function pageView(ctx, root, id, params) {
   const onVault = !playerView && !inVault && params.tab === "vault";
   const tabs = playerView || inVault ? null : seg([["page", "Page", "book"], ["vault", vaultList.length ? `GM vault (${vaultList.length})` : "GM vault", "lock"]],
     onVault ? "vault" : "page", (v) => ctx.go("lore", v === "vault" ? { id, tab: "vault" } : { id }));
+  // in the header with the page's other buttons, so the page starts level with the cards beside it
+  if (tabs) head.querySelector(".page-actions").prepend(tabs);
   const onMaps = await api.pins_for_page(id).catch(() => []);
   const mapCard = onMaps.length ? card({ title: "On the map" }, h("div.link-list", onMaps.filter((x) => !(playerView && x.gm)).map((x) =>
     h("button.linkrow", { onclick: () => ctx.go("maps", { id: x.map, pin: x.pin || undefined }) }, icon("map"), h("span", x.pin ? x.name : `${x.name} (this page's map)`))))) : null;
@@ -170,7 +172,7 @@ async function pageView(ctx, root, id, params) {
         try { await api.delete_page(id); ctx.links = null; ctx.go("lore", { id: page.crumbs.length ? page.crumbs[page.crumbs.length - 1].id : "index" }); } catch (e) { toastError(e); }
       } }) : null)));
 
-  root.append(head, h("div.lore-grid", h("div.stack.sm", tabs, onVault ? vaultTab(ctx, id, meta, vaultList, names)
+  root.append(head, h("div.lore-grid", h("div.stack.sm", onVault ? vaultTab(ctx, id, meta, vaultList, names)
     : h("article.card.article", playerView ? h("div.notice.small", icon("eye"), h("div", "Player view: GM-only blocks are hidden.")) : null, article)),
     h("aside.stack", vaultCard, mapCard, clockBox, relCard, linked, kids, boardBox, details)));
 }
