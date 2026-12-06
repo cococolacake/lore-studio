@@ -282,3 +282,9 @@
 [data-style="glass"][data-glass="off"] :is(.be-scene, .be-shelf, .live-main, .live-always),
 [data-style="glass"][data-simple] :is(.be-scene, .be-shelf, .live-main, .live-always) { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 [data-style="glass"] :is(.be-page, .live-main) .be-scene { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* The big canvases (timeline, connection graph, boards) and clock cards are glass panels too */
+[data-style="glass"] :is(.tl-stage, .graph-wrap, .board-stage, .clock-card) { background-color: var(--glass); border: 1px solid var(--edge); box-shadow: var(--highlight), var(--shadow-md); }
+[data-style="glass"] .tl-axis { background: none; }
+[data-style="glass"][data-glass="full"] :is(.tl-stage, .graph-wrap, .board-stage, .clock-card) { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+[data-style="glass"][data-glass="off"] :is(.tl-stage, .graph-wrap, .board-stage, .clock-card) { background-color: var(--surface); }
