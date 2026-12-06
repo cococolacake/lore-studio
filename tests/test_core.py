@@ -342,7 +342,7 @@ def test_dropped_css_themes(monkeypatch, tmp_path):
     from studio.api import Api
     api = Api()
     r = api.add_css_theme("Starry Sky.css", "body { color: pink; }")
-    assert r["name"] == "Starry Sky" and [t["name"] for t in r["themes"]] == ["Starry Sky"]
+    assert r["name"] == "Starry Sky" and [t["id"] for t in r["themes"][0]["themes"]] == ["Starry Sky"]
     assert api.add_css_theme("../../evil.css", "x")["name"] == "evil"            # no leaving the folder
     assert (tmp_path / "css-themes" / "evil.css").exists()
     api.add_css_theme("Starry Sky.css", "body { color: lilac; }")                   # same name replaces
@@ -351,9 +351,9 @@ def test_dropped_css_themes(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         api.add_css_theme("big.css", "a" * (9 * 1024 * 1024))
     settings.save({"theme": {**settings.load()["theme"], "css": "Starry Sky"}})
-    assert [t["name"] for t in api.delete_css_theme("Starry Sky")] == ["evil"]
+    assert [t["id"] for t in api.delete_css_theme("Starry Sky")[0]["themes"]] == ["evil"]
     assert settings.load()["theme"]["css"] == ""
-    assert api.bootstrap()["css_themes"][0]["name"] == "evil"
+    assert api.bootstrap()["css_themes"][0]["themes"][0]["id"] == "evil"
 
 
 def test_release_notes_come_from_the_pull_request():

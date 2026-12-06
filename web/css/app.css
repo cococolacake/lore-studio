@@ -392,6 +392,18 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px;
 .css-drop-ic { width: 40px; height: 40px; border-radius: var(--r-md); display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent-text); }
 .css-drop-ic svg { width: 20px; height: 20px; }
 .css-rows:empty { display: none; }
+.css-pack { border-top: 1px solid var(--line); }
+.css-pack:first-child { border-top: 0; }
+.css-pack > summary { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s2); cursor: pointer; list-style: none; border-radius: var(--r-md); }
+.css-pack > summary::-webkit-details-marker { display: none; }
+.css-pack > summary:hover { background: var(--surface-2); }
+.css-pack > summary > svg { width: 16px; height: 16px; color: var(--text-2); flex: none; }
+.css-pack > summary .chip { margin-left: auto; }
+.css-pack-rows { padding: 0 0 var(--s2) var(--s6); }
+.css-sw { width: 38px; height: 38px; border-radius: var(--r-md); display: grid; place-items: center; flex: none; background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line); }
+.css-sw svg { width: 18px; height: 18px; }
+.css-sw-row { display: flex; gap: var(--s1); min-width: 0; overflow: hidden; }
+.css-sw-row .css-sw { width: 16px; height: 16px; border-radius: 50%; corner-shape: round; }
 @media (prefers-reduced-motion: reduce) { .css-drop.over { transform: none; } }
 .theme-card .tp .mini { position: absolute; left: var(--s3); bottom: -16px; right: var(--s3); height: 34px; border-radius: 10px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .theme-card .tp .mini i { width: 18px; height: 18px; border-radius: 6px; }

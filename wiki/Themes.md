@@ -12,6 +12,18 @@ Everything here is in **Settings → Appearance**, and changes apply right away.
 
 Drag a `.css` file anywhere onto **Settings → Appearance** (or click the drop zone to choose one), and it's installed and switched on. It's saved in Lore Studio's data folder, so updates never touch it, and it's included in backups. Switch between your CSS themes, turn them off or delete them in the same card. Picking one of the built-in themes turns the CSS theme off.
 
+### Theme packs
+
+A pack is a group of CSS themes, shown as one collapsible group with a colour swatch for each theme. Drop a `.zip` of `.css` files to install it as a pack named after the zip, or drop several `.css` files at once and give them a pack name. If the pack is already installed, **Update pack** replaces the themes that are in the zip and keeps the rest, and **Replace pack** removes the old pack first.
+
+A zip can carry an optional `pack.json` to name the pack and set swatch colours:
+
+```json
+{ "name": "Sweets", "swatches": { "Blueberry": "#5B6CFF" } }
+```
+
+Without it, each swatch comes from the theme's `--accent` and `--bg` values. A theme that only has a light version can say so with `--theme-modes: light;` in its `:root` rule, and it's marked "Light only".
+
 Session notes inside the app (the plan preview and live mode) use the theme too, CSS theme included. To style them on their own, start a rule with `html[data-notes]`, for example `html[data-notes] .read { border-radius: 0; }`. Saved and printed notes keep their usual look.
 
 ## Theme values a CSS theme can set
