@@ -987,7 +987,7 @@ class Campaign:
         visited = live.get("visited_titles") or []
         out = []
         if finished:
-            out.append("Scenes the GM marked as played: " + "; ".join(finished))
+            out.append("Scenes the GM marked as played, in the order they were played: " + "; ".join(finished))
             opened = [t for t in visited if t not in finished]
             if opened:
                 out.append("Scenes the GM opened but didn't mark as played (they may not have happened): " + "; ".join(opened))

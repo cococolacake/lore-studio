@@ -38,8 +38,11 @@ expandable menus. Colours and fonts follow Lore Studio's theme.
     :::pc Scarlett                            (a card per character; "~ Theme: ..." for its subtitle)
     :::act The Archive | Keeper Anvaya       (an expandable menu entry)
     :::stat Goblin Boss | Small humanoid · AC 17 · HP 21   (a stat block: name, then the summary line)
+    :::columns                                (blocks side by side: one :::col Title ... ::: per column)
+    ![A caption](images/map.png)              (a picture, on a line of its own)
 
 Heading options in {braces}: #id, .branch / .divine / .free (colour of the tag), tag="...", short="..." (index chip).
+A scene marked {always} isn't a scene to play: live mode keeps it on screen beside whichever scene is open.
 """
 import html as htmllib
 import re
@@ -50,40 +53,48 @@ from . import frontmatter
 E = htmllib.escape
 
 
+# The blocks start empty: the editor shows a hint in each until you type.
 TEMPLATE = """---
 title: {title}
 eyebrow: {campaign}
-lede: One line on what this session is about.
 ---
-
-## Session at a glance {{glance}}
-- Opening scene | 15 min
-- branch: A choice the party might make | 20 min
-- free: Free time | flex
-
-:::cast
-**Who's here** NPCs the party may meet.
-:::
 
 ## Previously {{tag="Recap"}}
 :::read Read aloud · Previously
 {previously}
 :::
 
-## Opening Scene
+## Opening
 :::read
-Set the scene in a few lines.
-Someone: "A first line of dialogue."
 :::
 
-What the party can learn or do here.
-
-- **A beat.** What happens.
-  > A line the NPC might say.
+## A Scene
+:::read
+:::
 
 :::note
-**Secret.** Something the players don't know yet.
 :::
+
+## Fight
+:::stat
+:::
+
+## Shop
+| Item | Price | Notes |
+|---|---|---|
+|  |  |  |
+
+## Cliffhanger
+:::read
+:::
+"""
+
+BLANK = """---
+title: {title}
+eyebrow: {campaign}
+---
+
+## Opening
 """
 
 
@@ -259,6 +270,9 @@ def blocks(src):
                 out.append(f'<div class="stat"><span class="nm">{inline(name.strip())}</span>'
                            f'{f"<span class=ln>{inline(line.strip())}</span>" if line.strip() else ""}'
                            f'{blocks_plain(chr(10).join(body))}</div>')
+            elif kind == "columns":
+                flush_gm()
+                out.append(_columns(body))
             elif kind == "cast":
                 flush_gm()
                 items = []
@@ -287,14 +301,45 @@ def blocks(src):
     return "".join(out)
 
 
+IMAGE = re.compile(r"^!\[([^\]]*)\]\(((?:images/|/c/|https?://)[^)\s]+)\)$")
+
+
+def _columns(body):
+    """:::columns -> blocks side by side. Each :::col (with an optional title) is a column; loose lines between them are one too."""
+    cols, loose, i = [], [], 0
+
+    def flush_loose():
+        if any(x.strip() for x in loose):
+            cols.append(("", list(loose)))
+        loose.clear()
+    while i < len(body):
+        m = re.match(r"^:::\s*col\b\s*(.*)$", body[i])
+        j = _fence_end(body, i) if re.match(r"^:::\s*\w", body[i]) else i
+        if m:
+            flush_loose()
+            cols.append((m.group(1).strip(), body[i + 1:j]))
+        else:
+            loose.extend(body[i:j + 1])
+        i = j + 1
+    flush_loose()
+    return '<div class="cols">' + "".join(
+        f'<div class="col">{f"<h3 class=col-title>{inline(t)}</h3>" if t else ""}{blocks(chr(10).join(b))}</div>' for t, b in cols) + "</div>"
+
+
 def blocks_plain(src):
-    """Plain Markdown: ### headings, paragraphs, lists, tables."""
+    """Plain Markdown: ### headings, paragraphs, lists, tables, pictures."""
     lines = src.replace("\r\n", "\n").split("\n")
     out, i = [], 0
     while i < len(lines):
         ln = lines[i]
         s = ln.strip()
         if not s:
+            i += 1
+            continue
+        m = IMAGE.match(s)
+        if m:
+            out.append(f'<figure class="img"><img src="{E(m.group(2))}" alt="{E(m.group(1))}">'
+                       f'{f"<figcaption>{inline(m.group(1))}</figcaption>" if m.group(1) else ""}</figure>')
             i += 1
             continue
         m = re.match(r"^(#{3,6})\s+(.*)$", s)
@@ -314,7 +359,7 @@ def blocks_plain(src):
             out.append(_table(rows))
             continue
         para = []
-        while i < len(lines) and lines[i].strip() and not re.match(r"^(#{3,6}\s|\s*([-*+]|\d+[.)])\s)", lines[i]):
+        while i < len(lines) and lines[i].strip() and not re.match(r"^(#{3,6}\s|\s*([-*+]|\d+[.)])\s)", lines[i]) and not IMAGE.match(lines[i].strip()):
             para.append(lines[i].strip())
             i += 1
         out.append(f"<p>{inline(' '.join(para))}</p>")
@@ -344,7 +389,9 @@ def parse(text):
         if a.get("intro"):
             sc.update({"id": "intro", "tag": "", "short": "", "kind": ""})
             continue
-        if a.get("glance"):
+        if a.get("always"):
+            sc.update({"id": "always", "tag": a.get("tag") or "Always up", "short": a.get("short") or "Always up", "kind": a.get("kind", "")})
+        elif a.get("glance"):
             sc.update({"id": a.get("id") or "glance", "tag": a.get("tag") or "Prep", "short": a.get("short") or "At a glance", "kind": a.get("kind", "")})
         elif a.get("tag"):
             m = re.match(r"^s(\d+)$", a.get("id") or "")
@@ -515,6 +562,11 @@ details.act>summary .nm{{font-family:var(--display);font-weight:600;font-size:18
 details.act>summary .ds{{font-size:14.5px;color:var(--muted)}}
 details.act[open]>summary{{border-bottom:1px solid var(--line)}}
 details.act .body{{padding:14px 16px 18px;display:flex;flex-direction:column;gap:14px}}
+.cols{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:start}}
+.col{{display:flex;flex-direction:column;gap:16px;min-width:0}}
+.col-title{{margin:0;font-size:12px;font-family:var(--font);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}}
+figure.img{{margin:0;display:flex;flex-direction:column;gap:6px}}figure.img img{{max-width:100%;border-radius:14px;display:block}}
+figure.img figcaption{{font-size:13px;color:var(--muted)}}
 .kv{{font-size:13px;color:var(--muted);letter-spacing:.03em;font-style:normal}}
 .divider{{text-align:center;color:var(--muted);letter-spacing:.6em;font-size:14px}}
 .wl{{border-bottom:1px dashed currentColor}}
@@ -602,8 +654,40 @@ def word_count(text):
 
 def scene_titles(text):
     _, scenes = parse(text)
-    return [{"id": s["id"], "title": s["title"], "tag": s["tag"], "glance": bool(s["attrs"].get("glance"))}
+    return [{"id": s["id"], "title": s["title"], "tag": s["tag"], "glance": bool(s["attrs"].get("glance")),
+             "always": bool(s["attrs"].get("always"))}
             for s in scenes if not s["attrs"].get("intro")]
+
+
+def _heading(s):
+    a = s["attrs"]
+    attr = " ".join(x for x in [
+        "glance" if a.get("glance") else "", "always" if a.get("always") else "", f'.{a["kind"]}' if a.get("kind") else "",
+        f'tag="{a["tag"]}"' if a.get("tag") else "", f'short="{a["short"]}"' if a.get("short") else "",
+    ] if x)
+    return f"## {s['title']}" + (f" {{{attr}}}" if attr else "")
+
+
+KEEPS_LABEL = ("read", "divine", "lines", "col", "columns")
+
+
+def layout_of(text, new_title=""):
+    """A new plan with another plan's shape: the same scenes and blocks, emptied, ready to fill in."""
+    meta, scenes = parse(text)
+    out_meta = {"title": new_title or meta.get("title") or ""}
+    if meta.get("eyebrow"):
+        out_meta["eyebrow"] = meta["eyebrow"]
+    parts = []
+    for s in scenes:
+        if s["attrs"].get("intro"):
+            continue
+        fences = []
+        for ln in s["body"].split("\n"):
+            m = re.match(r"^:::\s*(\w*)", ln)
+            if m:
+                fences.append(ln.rstrip() if not m.group(1) or m.group(1).lower() in KEEPS_LABEL else f":::{m.group(1)}")
+        parts.append("\n".join([_heading(s), *fences]))
+    return frontmatter.dump(out_meta, "\n\n".join(parts) + "\n")
 
 
 def carry_over(text, keep_ids, new_title=""):
@@ -617,14 +701,7 @@ def carry_over(text, keep_ids, new_title=""):
         out_meta["lede"] = meta["lede"]
     if first:
         out_meta["first_scene"] = first
-    parts = []
-    for s in keep:
-        a = s["attrs"]
-        attr = " ".join(x for x in [
-            "glance" if a.get("glance") else "", f'.{a["kind"]}' if a.get("kind") else "",
-            f'tag="{a["tag"]}"' if a.get("tag") else "", f'short="{a["short"]}"' if a.get("short") else "",
-        ] if x)
-        parts.append(f"## {s['title']}" + (f" {{{attr}}}" if attr else "") + "\n" + s["body"])
+    parts = [_heading(s) + "\n" + s["body"] for s in keep]
     return frontmatter.dump(out_meta, "\n\n".join(parts) + "\n")
 
 
