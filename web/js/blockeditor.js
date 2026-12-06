@@ -51,6 +51,10 @@ const LINKS = [
   ["Handout", "image", "handout", "One of your handouts"],
 ];
 
+const LINK = /^\{(actor|monster|table|scene|sound|playlist|handout):\s*([^{}]+?)\s*\}$/;
+/** A text block that is one Foundry link and nothing else shows as a chip, and can be dropped into another block's text. */
+const linkOf = (b) => (b.type === "text" ? b.body.trim().match(LINK) : null);
+
 const autoGrows = CSS.supports("field-sizing", "content");
 const add = (el, ...kids) => el.append(...kids.flat().filter(Boolean));
 
@@ -65,7 +69,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
   const parse = page ? parsePage : parsePlan;
   let doc = parse(text);
   let sortables = [], menu = null, focusOn = null, lastArr = null;
-  let vaultList = null, vaultById = new Map();
+  let vaultList = null, vaultById = new Map(), lastArea = null;
   const dragging = { animation: 150, forceFallback: true, fallbackOnBody: true, fallbackTolerance: 4, swapThreshold: 0.65, ghostClass: "be-ghost" };
   const undoStack = [];
   const root = h(page ? "div.be.be-page" : "div.be");
@@ -192,7 +196,16 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
   const imageUrl = (src) => (src.startsWith("images/") ? `/c/sessions/${encodeURIComponent(sid)}/${src}` : src);
 
   const addButton = (arr) => {
-    const b = btn("Add a block", { icon: "plus", size: "sm", kind: "ghost", onclick: () => openMenu(b, (made) => mutate(() => { arr.push(made); focusOn = made; })) });
+    const b = btn("Add a block", { icon: "plus", size: "sm", kind: "ghost", onclick: () => openMenu(b, (made) => {
+      // a link picked while the cursor was in this list's text goes in at the cursor; anything else is a new block
+      const at = linkOf(made) && lastArea?.el.isConnected && arr.includes(lastArea.block) ? lastArea : null;
+      if (!at) return mutate(() => { arr.push(made); focusOn = made; });
+      snapshot();
+      const before = at.el.value.slice(0, at.el.selectionStart);
+      at.el.setRangeText((before && !/\s$/.test(before) ? " " : "") + made.body, at.el.selectionStart, at.el.selectionEnd, "end");
+      at.el.dispatchEvent(new Event("input"));
+      at.el.focus();
+    }) });
     b.classList.add("be-add");
     return b;
   };
@@ -366,7 +379,11 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       e.preventDefault();
       mutate(() => { arr.splice(i, 1); arr.splice(to, 0, b); focusOn = b; });
     });
-    if (b.type === "text") add(el, area(b, arr, hint), del);
+    const link = linkOf(b);
+    if (link) {
+      el.classList.add("be-link");
+      add(el, h("span.be-chip", { title: "Drag onto another block to put it in that block's text" }, icon((LINKS.find((l) => l[2] === link[1]) || LINKS[0])[1]), h("span", link[2])), del);
+    } else if (b.type === "text") add(el, area(b, arr, hint), del);
     else if (b.type === "image") {
       add(el, h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"), del),
         h("img.be-img", { src: imageUrl(b.src), alt: b.alt }),
@@ -434,8 +451,35 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
 
   // ---- drawing and dragging -----------------------------------------------------------------
 
+  // ---- dropping a link chip into another block: the middle of a block takes it in, the edges still reorder ----
+  let into = null;
+  const hover = (e) => {
+    const over = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList?.contains("be-area") && !x.closest(".be-ghost, .sortable-fallback, .sortable-drag"));
+    const r = over?.getBoundingClientRect();
+    const hit = r && e.clientY > r.top + Math.min(12, r.height * 0.2) && e.clientY < r.bottom - Math.min(12, r.height * 0.2) ? over.closest(".be-block") : null;
+    if (hit === into) return;
+    into?.classList.remove("be-into");
+    into = hit;
+    into?.classList.add("be-into");
+  };
+  function dragStart(evt) {
+    snapshot();
+    if (!linkOf(evt.item._block || {})) return;
+    for (const s of sortables) s.option("invertSwap", true);
+    document.addEventListener("pointermove", hover);
+  }
   function sync(evt) {
+    document.removeEventListener("pointermove", hover);
+    for (const s of sortables) s.option("invertSwap", false);
     for (const l of new Set([evt.from, evt.to])) l._arr.splice(0, l._arr.length, ...[...l.children].map((c) => c._block).filter(Boolean));
+    const target = into?._block, moved = evt.item._block;
+    into?.classList.remove("be-into");
+    into = null;
+    if (target && target !== moved && typeof target.body === "string") {
+      evt.to._arr.splice(evt.to._arr.indexOf(moved), 1);
+      target.body = `${target.body.replace(/\s+$/, "")}${target.body.trim() ? " " : ""}${moved.body.trim()}`;
+      draw();
+    }
     changed();
   }
 
@@ -450,7 +494,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       whole ? h("div.row", btn("Add a scene", { icon: "plus", size: "sm", onclick: () => mutate(() => { doc.scenes.push(focusOn = { title: "New Scene", attrs: "", blocks: [] }); }) }),
         hasAlways ? null : btn("Add an Always up column", { icon: "columns", size: "sm", kind: "ghost", title: "A column that stays on screen in live mode, whatever scene is open",
           onclick: () => mutate(() => { const note = { type: "note", arg: "", body: "" }; doc.scenes.push({ title: "Always up", attrs: "always", blocks: [note] }); focusOn = note; }) })) : null);
-    const common = { ...dragging, onStart: snapshot };
+    const common = { ...dragging, onStart: dragStart };
     sortables = [...root.querySelectorAll(".be-list")].map((l) => new Sortable(l, { ...common, draggable: ".be-block", handle: ".be-grip", onEnd: sync,
       // only blocks go in a block list (never a whole scene), and columns don't go inside columns
       group: { name: "blocks", put: (to, from, dragged) => !!dragged._block && !(dragged._block.type === "columns" && to.el.closest(".be-col")) } }));
@@ -466,7 +510,11 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     root.scrollTop = y;
   }
 
-  root.addEventListener("focusin", (e) => { const l = e.target.closest(".be-block")?.parentElement; if (l?._arr) lastArr = l._arr; });
+  root.addEventListener("focusin", (e) => {
+    const blockEl = e.target.closest(".be-block"), l = blockEl?.parentElement;
+    if (l?._arr) lastArr = l._arr;
+    if (e.target.classList.contains("be-area")) lastArea = { el: e.target, block: blockEl._block };
+  });
   root.addEventListener("dragover", (e) => { if (sid && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
   root.addEventListener("drop", async (e) => {
     if (!sid) return;

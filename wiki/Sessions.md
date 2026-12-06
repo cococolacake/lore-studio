@@ -14,7 +14,7 @@
 - **Open threads, right there**: above the plan, Lore Studio lists the open loose threads that involve the people and places your plan mentions. **Add to plan** drops a GM note about one at the cursor.
 - **Previously on** pulls in the last recap, **Carry over** brings unplayed scenes forward, and **Suggest a scene** asks the AI for one that fits the lore and open threads.
 - Already have HTML notes? **Convert to blocks** turns them into a plan. The original file is kept.
-- Foundry links like `{actor:Goblin}` become one-click buttons while you run the plan. See [Foundry](Foundry#from-live-mode).
+- Foundry links (a sound, a scene, a monster, a roll table, a handout) are in the block list too. Pick one with the cursor in a block's text and it goes in there; otherwise it becomes a chip you can drag onto any block to put it in that block's text. In Markdown they're written like `{actor:Goblin}`. They become one-click buttons while you run the plan. See [Foundry](Foundry#from-live-mode).
 
 ## Run it (live mode)
 
