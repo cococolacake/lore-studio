@@ -196,9 +196,8 @@ function renderRail() {
         h("span.tip", fileDot ? "Files changed outside Lore Studio: refresh" : "Refresh from the files on disk")) : null,
       ctx.boot?.css_themes?.length ? h("button.rail-btn", { onclick: (e) => themeMenu(ctx, e.currentTarget), "aria-label": "CSS themes", "aria-haspopup": "menu" },
         icon("palette"), h("span.lbl", "Themes"), h("span.tip", `CSS themes (${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl+"}. for the next one)`)) : null,
-      cssIsLightOnly() ? h("button.rail-btn", { disabled: true, "aria-label": "Light only" },
-        icon("sun"), h("span.lbl", "Light"), h("span.tip", `${(ctx.boot.settings.theme.css || "").split("/").pop()} is light only`))
-        : h("button.rail-btn", {
+      // a theme with only one look has nothing to switch to, so the button goes
+      cssIsLightOnly() ? null : h("button.rail-btn", {
           "aria-label": base === "dark" ? "Light mode" : "Dark mode",
           onclick: async () => {
             const t = { ...ctx.boot.settings.theme, base: base === "dark" ? "light" : "dark" };

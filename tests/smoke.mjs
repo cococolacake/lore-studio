@@ -231,6 +231,15 @@ const shapes = await page.evaluate(() => CSS.supports("corner-shape", "bevel") &
   .map(([q, ps]) => getComputedStyle(document.querySelector(q), ps).getPropertyValue("corner-top-left-shape")));
 // Chrome reports bevel as superellipse(0) and round as superellipse(1)
 if (shapes && shapes.join() !== "superellipse(0),superellipse(0),superellipse(1),superellipse(1)") errors.push(`The theme's corner shape didn't apply, or a circle lost its shape: ${JSON.stringify(shapes)}`);
+// a light-only theme hides the Light/Dark button and shows light, even with dark chosen; other themes keep the button
+const modeButton = () => page.$('.rail-btn[aria-label="Light mode"], .rail-btn[aria-label="Dark mode"]');
+if (!(await modeButton())) errors.push("The Light/Dark button is missing with a theme that has both looks");
+await call("add_css_theme", "Pastel", ":root { --theme-modes: light; }");
+await call("save_settings", { theme: { style: "glass", base: "dark", family: "default", css: "Pastel" } });
+await page.goto(url);
+await page.waitForTimeout(800);
+if (await modeButton() || await page.$('.rail-btn[aria-label="Light only"]')) errors.push("A light-only theme still shows the Light/Dark button");
+if (await page.evaluate(() => document.documentElement.dataset.base) !== "light") errors.push("A light-only theme didn't show light");
 await page.evaluate(() => { document.documentElement.dataset.base = "light"; });
 await page.waitForTimeout(300);
 await call("save_settings", { theme: { style: "glass", base: "light", family: "default", css: "" } });

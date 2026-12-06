@@ -22,7 +22,7 @@ A zip can carry an optional `pack.json` to name the pack and set swatch colours:
 { "name": "Sweets", "swatches": { "Blueberry": "#5B6CFF" } }
 ```
 
-Without it, each swatch comes from the theme's `--accent` and `--bg` values. A theme that only has a light version can say so with `--theme-modes: light;` in its `:root` rule, and it's marked "Light only". While a light-only theme is on, the app shows light and the Dark button is greyed out. Your dark choice comes back when you switch to a theme that has one.
+Without it, each swatch comes from the theme's `--accent` and `--bg` values. A theme that only has a light version can say so with `--theme-modes: light;` in its `:root` rule, and it's marked "Light only". While a light-only theme is on, the app shows light and the Light/Dark button is hidden. Your dark choice comes back when you switch to a theme that has one.
 
 ### Switching themes quickly
 
