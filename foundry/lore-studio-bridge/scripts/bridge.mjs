@@ -168,7 +168,8 @@ function combatProfile(actor) {
   let perAction = 1;
   if (names.some((n) => /three extra attacks|extra attack \(3\)/.test(n))) perAction = 4;
   else if (names.some((n) => /two extra attacks|extra attack \(2\)/.test(n))) perAction = 3;
-  else if (names.some((n) => /^extra attack/.test(n))) perAction = 2;
+  // a pact blade warlock's Thirsting Blade works like Extra Attack
+  else if (names.some((n) => /^extra attack|thirsting blade/.test(n))) perAction = 2;
   const attacks = [], heals = [];
   for (const item of actor.items || []) {
     try {
