@@ -368,3 +368,10 @@ def test_scenery_sounds_follow_scene_weather_and_time():
                           "fade sounds/rain.ogg 0", "play sounds/wind.ogg loop", "fade sounds/wind.ogg 0.5"]
     assert r["clear"] == ["fade sounds/wind.ogg 0"]
     assert r["menu"] is True
+
+
+def test_columns_in_a_lore_page_are_laid_out_one_after_the_other_in_a_journal():
+    from studio import foundry
+    html = foundry.md_to_html("Intro\n\n:::columns\n:::col North\nHills\n\n:::callout\nCold\n:::\n:::\n:::col\nMarsh\n:::\n:::\n\nAfter")
+    assert ":::" not in html and "<b>North</b>" in html.replace("strong", "b")
+    assert html.index("Hills") < html.index("Cold") < html.index("Marsh") < html.index("After") and "<blockquote>" in html

@@ -168,7 +168,6 @@ export default {
           const sell = doc.createElement("button");
           sell.className = "sellbtn";
           sell.textContent = "Sell";
-          sell.hidden = li.classList.contains("out");
           sell.title = `The party buys one ${li.dataset.item}`;
           sell.addEventListener("click", async (e) => {
             e.stopPropagation();
@@ -177,8 +176,15 @@ export default {
               // with Foundry connected, a sale can also hand the item to a character and take the coins
               const deal = fpanel.connected() ? await askBuyer(item, li.querySelector(".t")?.textContent || "") : {};
               if (!deal) return;
-              const got = deal.buyer ? await api.foundry_sell(deal.buyer, item, deal.price) : null;
+              // the shop first: if it's sold out, nothing changes hands in Foundry
               const shop = await api.vault_sell(pid, item, sid);
+              let got = null;
+              if (deal.buyer) {
+                try { got = await api.foundry_sell(deal.buyer, item, deal.price); } catch (err) {
+                  await api.vault_put_back(pid, sid, item).catch(() => {});
+                  throw err;
+                }
+              }
               toast(got ? `Sold ${item} to ${got.buyer}` : `Sold ${item}`, [
                 got ? (got.paid ? `Paid ${coins(got.paid)}.` : "No coins taken.") : "",
                 got?.short ? `${coins(got.short)} short.` : "",
@@ -189,7 +195,7 @@ export default {
               loadAlways();
             } catch (err) { toastError(err); }
           });
-          li.append(sell, smallBtn("+1", `Put one ${li.dataset.item} back: takes back the last sale, or adds one to the stock`, () => api.vault_put_back(pid, sid, li.dataset.item)));
+          li.append(li.classList.contains("out") ? "" : sell, smallBtn("+1", `Put one ${li.dataset.item} back: takes back the last sale, or adds one to the stock`, () => api.vault_put_back(pid, sid, li.dataset.item)));
         });
       });
     };

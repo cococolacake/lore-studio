@@ -126,11 +126,17 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
   // ---- adding blocks ------------------------------------------------------------------------
 
   function closeMenu() {
-    menu?.remove();
-    menu = null;
+    const was = menu;
+    menu = null;            // first, so the focus leaving the menu as it goes doesn't close it twice
+    was?.remove();
     document.removeEventListener("mousedown", outside, true);
   }
-  const outside = (e) => { if (menu && !menu.contains(e.target)) closeMenu(); };
+  let shutBy = null;      // the handle whose own click just closed its menu, so that click doesn't open it again
+  const outside = (e) => {
+    if (!menu || menu.contains(e.target)) return;
+    shutBy = menu._anchor?.contains(e.target) ? menu._anchor : null;
+    closeMenu();
+  };
 
   /** The block list, under `anchor`. pick(block) gets the new block. */
   function openMenu(anchor, pick) {
@@ -191,7 +197,10 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
 
   /** A short menu of things to do, under `anchor`: [[label, icon, do it], ...]. */
   function actions(anchor, items) {
+    const again = shutBy === anchor;
+    shutBy = null;
     closeMenu();
+    if (again) return;
     menu = h("div.be-menu", { role: "menu" }, items.filter(Boolean).map(([label, ic, run]) =>
       h("button.be-menu-item", { type: "button", role: "menuitem", onclick: () => { closeMenu(); run(); } }, icon(ic), h("span", label))));
     menu.addEventListener("keydown", (e) => {
@@ -199,6 +208,8 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus(); }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); anchor.focus(); }
     });
+    menu._anchor = anchor;
+    menu.addEventListener("focusout", (e) => { if (menu && !menu.contains(e.relatedTarget)) closeMenu(); });
     document.body.append(menu);
     const r = anchor.getBoundingClientRect();
     menu.style.left = Math.max(8, r.left) + "px";
@@ -217,7 +228,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     return rows.length && rows.every(Boolean) ? rows.map((m) => ({ kind: m[1] || "", text: m[2], time: m[3] })) : null;
   }
   function glanceBlock(el, b, del) {
-    const rows = b.rows || (b.rows = glanceRows(b));
+    const rows = glanceRows(b);
     const write = (redraw) => {
       b.body = rows.map((r) => `- ${r.kind ? r.kind + ": " : ""}${r.text.replace(/[|\n]/g, " ").trim() || "Scene"} | ${r.time.replace(/[|\n]/g, " ").trim()}`).join("\n");
       if (redraw) draw();
@@ -442,7 +453,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       onclick: () => actions(grip, [
         nested || b.type === "columns" ? null : ["Put something beside it", "columns",
           () => mutate(() => { arr[arr.indexOf(b)] = { type: "columns", cols: [{ title: "", blocks: [b] }, { title: "", blocks: [] }] }; })],
-        page ? [b.type === "gm" ? "Let players see it" : "Make it GM only", "lock", () => gmOnly(b, arr, el.querySelector(".be-area"))] : null,
+        page ? [b.type === "gm" ? "Let players see it" : "Make it GM only", "lock", () => gmOnly(b, arr, null)] : null,
         ["Duplicate", "dup", () => mutate(() => { const { steps, ...rest } = b; arr.splice(arr.indexOf(b) + 1, 0, focusOn = structuredClone(rest)); })],
         ["Delete", "trash", () => remove(b, arr)]]) }, icon("move"));
     const del = btn("", { icon: "x", size: "sm", kind: "ghost", title: "Delete this block", onclick: () => remove(b, arr) });
@@ -512,7 +523,10 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     }
     const kind = sceneKind(s.attrs), shut = onlyScene == null && folded.has(s.title);
     if (kind === "always") el.classList.add("always");
-    const title = h("input.be-title", { value: s.title, placeholder: "Scene title", "aria-label": "Scene title", onfocus: snapshot, oninput: () => { s.title = title.value; changed(); } });
+    const title = h("input.be-title", { value: s.title, placeholder: "Scene title", "aria-label": "Scene title", onfocus: snapshot, oninput: () => {
+      if (folded.delete(s.title)) { folded.add(title.value); store.set(foldKey, [...folded]); }     // a folded scene stays folded under its new name
+      s.title = title.value; changed();
+    } });
     const pick = h("select.select.sm.be-scene-kind", { "aria-label": "Kind of scene", onchange: () => mutate(() => {
       s.attrs = SCENE_KINDS.find(([k]) => k === pick.value)[2];
       // an at-a-glance scene with nothing in it starts with one line of its timed list

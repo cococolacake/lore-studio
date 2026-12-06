@@ -149,6 +149,26 @@ def log_text(camp, sid, max_lines=400):
 
 # ---- outbox --------------------------------------------------------------------
 
+def _flat_columns(md):
+    """A journal page has no columns: each one becomes its title in bold and then its blocks, one after the other."""
+    out, stack = [], []
+    for line in md.split("\n"):
+        m = re.match(r"^:::[ \t]*(\w*)[ \t]*(.*?)[ \t]*$", line)
+        if not m:
+            out.append(line)
+        elif m.group(1):
+            stack.append(m.group(1).lower())
+            if stack[-1] == "col":
+                out.extend([f"**{m.group(2)}**", ""] if m.group(2) else [""])
+            elif stack[-1] != "columns":
+                out.append(line)
+        elif not stack or stack.pop() not in ("columns", "col"):
+            out.append(line)
+        else:
+            out.append("")
+    return "\n".join(out)
+
+
 def md_to_html(md, player_safe=True):
     """Lore Studio Markdown -> plain HTML for a Foundry journal page."""
     md = (md or "").replace("\r\n", "\n")
@@ -157,6 +177,7 @@ def md_to_html(md, player_safe=True):
     md = re.sub(r"\{\{\s*\w+\s*\}\}", "", md)
     md = re.sub(r"\{t:\d{1,2}:\d{2}:\d{2}\}\s?", "", md)
     md = re.sub(r"(?m)^#{1,2}\s+", "### ", md)
+    md = _flat_columns(md)
     out, pos = [], 0
     # :::callout / :::gm / :::note blocks become blockquotes; everything else is ordinary Markdown
     for m in re.finditer(r"(?ms)^:::[ \t]*(\w*)[^\n]*\n(.*?)^:::[ \t]*$", md):

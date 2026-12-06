@@ -499,7 +499,7 @@ def _attrs(s):
 def _glance_body(body):
     """In the at-a-glance scene, list items with '| time' become the timed flow; everything else renders as usual."""
     out, chunk, flow = [], [], []
-    rx = re.compile(r"^\s*[-*]\s+(?:(branch|free):\s*)?(.+?)\s*\|\s*(.+?)\s*$")
+    rx = re.compile(r"^\s*[-*]\s+(?:(branch|free):\s*)?(.+?)\s*\|\s*(.*?)\s*$")
 
     def flush_chunk():
         if chunk:

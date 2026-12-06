@@ -377,3 +377,8 @@ def test_an_empty_cue_and_a_label_that_repeats_the_title_are_left_out():
     html = plans.render("## Always up {always}\nRope: 1 gp\n\n## Dock\n:::cue\n:::\n\n{encounter: Dock ambush}\n")
     assert 'class="cue"' not in html and html.count(">Always up<") == 1
     assert 'data-fl="encounter" data-name="Dock ambush"' in html
+
+
+def test_a_timed_line_with_no_time_yet_stays_in_the_list():
+    html = plans.render("## Session at a glance {glance}\n- A | 5 min\n- Scene |\n- B | 10 min\n")
+    assert "Scene |" not in html
