@@ -162,7 +162,7 @@ export default {
           b.addEventListener("click", async (e) => { e.stopPropagation(); try { await onclick(); again(); } catch (err) { toastError(err); } });
           return b;
         };
-        if (cardEl.querySelector(".stock")) cardEl.append(smallBtn("Undo this session's sales", "Puts back everything sold this session. Coins and items already changed in Foundry stay as they are.",
+        if ([...cardEl.querySelectorAll("dt")].some((dt) => dt.textContent === "Sold")) cardEl.append(smallBtn("Undo this session's sales", "Puts back everything sold this session. Coins and items already changed in Foundry stay as they are.",
           () => api.vault_put_back(pid, sid)));
         cardEl.querySelectorAll(".stock li").forEach((li) => {
           const sell = doc.createElement("button");
@@ -264,7 +264,7 @@ export default {
         planVersion = p.version;
         const n = p.scenes.findIndex((x) => x.id === sc.id);
         if (n < 0) return toast("This scene isn't in the plan any more", "Open the plan to edit it.", "warn", "alert");
-        editor = blockEditor({ text: p.text, sid, vault: true, onlyScene: n,
+        editor = blockEditor({ text: p.text, sid, vault: true, addImage: (d) => api.add_plan_image(sid, d), onlyScene: n,
           onChange: (t) => { unsaved = t; clearTimeout(saveTimer); saveTimer = setTimeout(() => saveEdit().catch(toastError), 600); } });
         clear(main, editor.el);
         clear(rearrangeBtn, icon("check"), "Done");

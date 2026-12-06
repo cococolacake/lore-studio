@@ -70,7 +70,7 @@ export async function planTab(ctx, body, s) {
   // one plan, two views of it: blocks you drag, or the Markdown itself. Whichever is showing holds the latest text.
   let view = store.get("planView", "blocks");
   const ta = h("textarea.input.editor.plan-editor", { value: plan.text, spellcheck: true });
-  const blocks = blockEditor({ text: plan.text, sid: s.id, vault: true, onChange: () => edited() });
+  const blocks = blockEditor({ text: plan.text, sid: s.id, vault: true, addImage: (d) => api.add_plan_image(s.id, d), onChange: () => edited() });
   const text = () => (view === "blocks" ? blocks.getText() : ta.value);
   const countEl = h("span.small.faint.grow");
   const drawCount = (w) => {
@@ -155,15 +155,13 @@ export async function planTab(ctx, body, s) {
   const saveBtn = btn("Save", { icon: "save", kind: "primary", size: "sm", disabled: true, onclick: save });
 
   const mdTools = h("span.plan-md-tools", BLOCKS.map(([label, ic, md]) => btn(label, { icon: ic, size: "sm", kind: "ghost", onclick: () => insert(md) })));
-  const toolbar = h("div.plan-tools",
-    mdTools,
-    h("div.spacer"),
-    btn("Previously on", { icon: "history", size: "sm", kind: "ghost", title: "Insert the last recap as a read-aloud", onclick: async () => {
-      const prev = await api.previously(s.id).catch(() => "");
-      if (!prev) return toast("No earlier recap to use", "", "warn", "info");
-      insert(`\n## Previously {tag="Recap"}\n:::read Read aloud · Previously\n${prev}\n:::\n`);
-    } }),
-    aiOff() ? null : btn("Suggest a scene", { icon: "feather", size: "sm", onclick: () => suggestScene(ctx, s, insert) }));
+  const toolbar = h("div.plan-tools", mdTools);
+  const previouslyBtn = btn("Previously on", { icon: "history", size: "sm", kind: "ghost", title: "Insert the last recap as a read-aloud", onclick: async () => {
+    const prev = await api.previously(s.id).catch(() => "");
+    if (!prev) return toast("No earlier recap to use", "", "warn", "info");
+    insert(`\n## Previously {tag="Recap"}\n:::read Read aloud · Previously\n${prev}\n:::\n`);
+  } });
+  const suggestBtn = aiOff() ? null : btn("Suggest a scene", { icon: "feather", size: "sm", kind: "ghost", onclick: () => suggestScene(ctx, s, insert) });
 
   const help = h("details.plan-help", h("summary", "How plans are written"), h("div.small.muted",
     h("p", h("b", "## Title"), " starts a scene (numbered automatically from ", h("code", "first_scene"), "). Add ", h("code", '{.branch tag="Branch"}'), " for a coloured tag, ", h("code", "{glance}"), " for the at-a-glance section."),
@@ -186,7 +184,7 @@ export async function planTab(ctx, body, s) {
     for (const b of viewPick.children) { b.classList.toggle("on", b.dataset.view === view); b.setAttribute("aria-pressed", b.dataset.view === view); }
     ta.hidden = notesOpen || view !== "markdown";
     blocks.el.hidden = notesOpen || view !== "blocks";
-    help.hidden = mdTools.hidden = ta.hidden;
+    help.hidden = toolbar.hidden = ta.hidden;
     frame.hidden = browserBtn.hidden = !notesOpen;
     notesBtn.classList.toggle("primary", notesOpen);
     notesBtn.classList.toggle("ghost", !notesOpen);
@@ -194,7 +192,7 @@ export async function planTab(ctx, body, s) {
     notesBtn.lastChild.textContent = notesOpen ? "Back to editing" : "Open notes";
   }
   const notesBtn = btn("Open notes", { icon: "eye", size: "sm", kind: "ghost", title: "The session notes as you'll run them, in place of the editor",
-    onclick: () => { notesOpen = !notesOpen; showView(); if (notesOpen) refresh(); } });
+    onclick: () => { notesOpen = !notesOpen; showView(); if (notesOpen) { refresh(); frame.scrollIntoView({ block: "start", behavior: "smooth" }); } } });
   const browserBtn = btn("Open in browser", { icon: "external", size: "sm", kind: "ghost", title: "The saved notes in your browser, for printing or sharing",
     onclick: async () => { if (dirty) await save(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } });
   showView();
@@ -203,6 +201,7 @@ export async function planTab(ctx, body, s) {
     h("div.row.plan-bar",
       viewPick,
       countEl,
+      previouslyBtn, suggestBtn,
       btn("Carry over…", { icon: "right", size: "sm", kind: "ghost", title: "Start the next session from scenes you didn't reach", onclick: () => carryOver(ctx, s, plan) }),
       browserBtn, notesBtn,
       saveBtn),

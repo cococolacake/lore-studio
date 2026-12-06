@@ -93,9 +93,7 @@ export function parsePlan(text) {
 
 /** A lore page's body as one run of blocks, in the shape parsePlan gives: headings stay text, since a page has no scenes. */
 export function parsePage(text) {
-  // a lore page's pictures are plain Markdown lines; only plans have a picture block
-  const blocks = parseBlocks(text).map((b) => (b.type === "image" ? { type: "text", arg: "", body: dumpBlocks([b]) } : b));
-  return { front: "", hasFront: false, scenes: [{ title: null, attrs: "", blocks }] };
+  return { front: "", hasFront: false, scenes: [{ title: null, attrs: "", blocks: parseBlocks(text) }] };
 }
 
 export function dumpPlan(doc) {

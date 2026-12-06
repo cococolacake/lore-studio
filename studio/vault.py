@@ -25,8 +25,9 @@ from .campaign import VAULT as ROOT, CampaignError
 
 # kind: (folder, its fields in the order they're shown)
 KINDS = {"npc": ("NPCs", ("look", "voice", "persona", "wants", "secret")), "item": ("Items", ("rarity", "price", "properties")),
-         "shop": ("Shops", ("owner",)), "blank": ("", ())}
-NAMES = {"npc": "NPC", "item": "Item", "shop": "Shop", "blank": "Note"}
+         "shop": ("Shops", ("owner",)), "place": ("Places", ("look", "who", "secret")),
+         "faction": ("Factions", ("wants", "leader", "secret")), "blank": ("", ())}
+NAMES = {"npc": "NPC", "item": "Item", "shop": "Shop", "place": "Place", "faction": "Faction", "blank": "Note"}
 REF = re.compile(r"^:::[ \t]*vault[ \t]+(.+?)[ \t]*\n((?:(?!:::).*\n)*?):::[ \t]*$", re.M)
 STOCK = re.compile(r"^\s*[-*]\s+(.+)$")
 SOLD = "## Sold"

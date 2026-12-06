@@ -98,6 +98,19 @@ class SessionsApi:
         (folder / name).write_bytes(data)
         return f"images/{name}"
 
+    def add_lore_image(self, data_url):
+        """Save a picture dropped into a lore page in the campaign's images folder. Returns the address to write in the page."""
+        m = re.match(r"data:image/([\w+.-]+);base64,(.*)$", data_url or "", re.S)
+        ext = "." + {"jpeg": "jpg"}.get(m.group(1), m.group(1)) if m else ""
+        if ext not in IMAGE_TYPES:
+            raise campaign.CampaignError("Pick a PNG, JPG, WebP, AVIF or GIF image.")
+        data = base64.b64decode(m.group(2))
+        folder = self._camp().root / "images"
+        folder.mkdir(exist_ok=True)
+        name = hashlib.sha1(data).hexdigest()[:12] + ext
+        (folder / name).write_bytes(data)
+        return f"/c/images/{name}"
+
     def _previous_plan(self, sid):
         """The text of the latest earlier session's plan, or None."""
         c = self._camp()

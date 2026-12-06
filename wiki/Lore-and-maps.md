@@ -3,8 +3,8 @@
 ## Lore vault
 
 - **Pages in a tree**, like LegendKeeper or a wiki. A page can have subpages.
-- **Block editor** with live preview and `[[Page name]]` link autocomplete. Drag blocks to reorder them, or switch **Edit as** to Markdown to type the page as plain text.
-- **GM-only secrets**: the lock beside a block makes it GM only, and Ctrl+Shift+G does the same for just the words you select. In Markdown that's a `:::gm` block. You can also mark a whole page *GM only*. The eye button previews what players would see.
+- **Block editor** with live preview and `[[Page name]]` link autocomplete. Drag blocks to reorder them, drop a **picture** in, put blocks side by side with **columns**, or switch **Edit as** to Markdown to type the page as plain text.
+- **GM-only secrets**: click a block's handle and pick **Make it GM only** (a GM-only picture stays out of the player book too), and Ctrl+Shift+G does the same for just the words you select. In Markdown that's a `:::gm` block. You can also mark a whole page *GM only*. The eye button previews what players would see.
 - **Automatic links**: the first mention of a page's name, an alias, or a character's first name becomes a link while you read. Your files aren't changed.
 - **Mentioned in**: every page lists the pages and session recaps that mention it.
 - **Tags**: tag pages and sessions, click a tag to see everything with it, or search `#character`. New pages inherit their parent's main tag. The AI can suggest tags for pages and for sessions (from their recap or plan); nothing is added until you approve it.
@@ -15,7 +15,7 @@ How pages are stored is on [Your campaign folder](Your-campaign-folder).
 
 ## GM vault
 
-Your side of the campaign: **NPCs** (look, voice, persona, wants, secret), **items** and **shops** (an owner and a stock list with prices and how many are left). They're lore pages in a **GM Vault** folder that players never see, and that the player lore book never includes.
+Your side of the campaign: **NPCs** (look, voice, persona, wants, secret), **places** (look, who's here, secret), **factions** (wants, leader, secret), **items** and **shops** (an owner and a stock list with prices and how many are left). They're lore pages in a **GM Vault** folder that players never see, and that the player lore book never includes.
 
 - **Drop them into session plans**: the plan editor has a GM vault shelf. Drag an entry into a scene, or click it. The plan shows its card, and so does live mode.
 - **Change an NPC for one session**: type over a line of their card in the plan (a disguise, a new want). The vault stays as it was, earlier sessions keep what they had, and the next session you add them to starts from your latest change.

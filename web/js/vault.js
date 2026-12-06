@@ -4,20 +4,29 @@ import { h, btn, clear, modal, toast, toastError } from "./dom.js";
 import { icon } from "./icons.js";
 import { AI, aiOff, aiReady, aiSetupHint } from "./ai.js";
 
-export const VAULT_KINDS = { npc: ["NPC", "users"], item: ["Item", "box"], shop: ["Shop", "key"], blank: ["Note", "feather"] };
+export const VAULT_KINDS = { npc: ["NPC", "users"], item: ["Item", "box"], shop: ["Shop", "key"], place: ["Place", "flag"], faction: ["Faction", "star"], blank: ["Note", "feather"] };
 export const VAULT_FIELDS = {
   npc: [["look", "Look", "Tall, grey braid, ink-stained fingers"], ["voice", "Voice", "Slow, never finishes a sentence"],
     ["persona", "Persona", "Nosy, kind, hates being interrupted"], ["wants", "Wants", "To get the bridge rebuilt before winter"], ["secret", "Secret", "Only you see this"]],
   item: [["rarity", "Rarity", "Uncommon"], ["price", "Price", "50 gp"], ["properties", "Properties", "Finesse, light"]],
   shop: [["owner", "Owner", "Who runs it"]],
+  place: [["look", "Look", "Low beams, pipe smoke, a fire that's always lit"], ["who", "Who's here", "The owner, two dockhands, a stranger in the corner"], ["secret", "Secret", "Only you see this"]],
+  faction: [["wants", "Wants", "Control of the river trade"], ["leader", "Leader", "Who gives the orders"], ["secret", "Secret", "Only you see this"]],
   blank: [],
 };
 
 /** The form for a new entry ({kind}) or an existing one. Resolves to the saved entry, or null if cancelled. */
 export async function vaultForm(entry) {
   const kind = entry.kind, [kindName] = VAULT_KINDS[kind];
-  const name = h("input.input", { value: entry.title || "", placeholder: kind === "shop" ? "The Rusty Anchor" : kind === "item" ? "Cloak of Many Pockets" : "John Doe" });
-  const inputs = Object.fromEntries(VAULT_FIELDS[kind].map(([k, , ph]) => [k, h("input.input", { value: entry.fields?.[k] || "", placeholder: ph })]));
+  const name = h("input.input", { value: entry.title || "", placeholder: { shop: "The Rusty Anchor", item: "Cloak of Many Pockets", place: "The Old Mill", faction: "The Lantern Guild" }[kind] || "John Doe" });
+  // one line to start with, and it grows as you type so a long look or secret stays readable
+  const grow = (ta) => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
+  const inputs = Object.fromEntries(VAULT_FIELDS[kind].map(([k, , ph]) => {
+    const ta = h("textarea.input.vault-line", { value: entry.fields?.[k] || "", placeholder: ph, rows: 1, oninput: () => grow(ta),
+      onkeydown: (e) => { if (e.key === "Enter") e.preventDefault(); } });
+    requestAnimationFrame(() => grow(ta));
+    return [k, ta];
+  }));
   const notes = h("textarea.input", { value: entry.notes || "", rows: 3, placeholder: "Anything else. Markdown works." });
 
   // the player page this is the GM's side of
@@ -70,7 +79,7 @@ export async function vaultForm(entry) {
     draftBtn.disabled = true;
     try {
       const d = await api.vault_draft(kind, name.value.trim(), about);
-      for (const [k, v] of Object.entries(d.fields)) if (inputs[k] && !inputs[k].value.trim()) inputs[k].value = v;
+      for (const [k, v] of Object.entries(d.fields)) if (inputs[k] && !inputs[k].value.trim()) { inputs[k].value = v; grow(inputs[k]); }
       if (d.stock.length && !readStock().length) setStock(d.stock);
     } catch (e) { toastError(e); }
     draftBtn.disabled = false;

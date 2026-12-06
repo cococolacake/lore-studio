@@ -883,7 +883,7 @@ ol.setup { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 /* ============================================================
    Phase 3: maps
    ============================================================ */
-.main-inner.map-page { max-width: none; height: 100vh; display: flex; flex-direction: column; gap: var(--s4); padding-bottom: var(--s5); }
+.main-inner.map-page, [data-style] .main-inner.map-page { max-width: none; height: 100vh; display: flex; flex-direction: column; gap: var(--s4); padding-bottom: var(--s5); }
 .map-bar { display: flex; align-items: center; gap: var(--s3); }
 .map-stage { position: relative; flex: 1; min-height: 420px; border-radius: var(--r-xl); overflow: hidden; background: var(--surface-3);
   box-shadow: var(--shadow-md), 0 0 0 1px var(--line); cursor: grab; touch-action: none; user-select: none; }
@@ -956,7 +956,7 @@ textarea.input.plan-editor { min-height: 0; height: calc(100vh - 330px); font-si
 .be-area:focus-visible { box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
 .be-area::placeholder, .be-label::placeholder, .be-title::placeholder { color: var(--text-3); font-weight: 400; }
 /* the handle sits in the gutter and shows when the block is pointed at or focused, like the delete button */
-.be-grip { position: absolute; left: calc(-1 * var(--s6)); top: var(--s1); width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); border-radius: var(--r-sm); cursor: grab; opacity: 0; transition: opacity .12s; }
+.be-grip { position: absolute; left: calc(-1 * var(--s6)); top: var(--s1); width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); border-radius: var(--r-sm); cursor: grab; opacity: .32; transition: opacity .12s; }
 .be-grip svg { width: 15px; height: 15px; }
 .be-grip:hover { background: var(--surface-3); color: var(--text); }
 .be-grip:active { cursor: grabbing; }
@@ -978,11 +978,6 @@ textarea.input.plan-editor { min-height: 0; height: calc(100vh - 330px); font-si
 .be-page .be-scene { background: none; box-shadow: none; padding: 0; }
 .be-block.be-gm { border-left-color: var(--warn); background: var(--warn-soft); }
 .be-block.be-callout { border-left-color: var(--info, var(--accent)); }
-.be-lock { position: absolute; left: calc(-1 * var(--s6)); top: var(--s6); width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); border-radius: var(--r-sm); cursor: pointer; opacity: 0; transition: opacity .12s; }
-.be-lock svg { width: 15px; height: 15px; }
-.be-lock:hover { background: var(--surface-3); color: var(--text); }
-.be-lock[aria-pressed="true"] { color: var(--warn); opacity: 1; }
-.be-block:hover > .be-lock, .be-block:focus-within > .be-lock, .be-lock:focus-visible { opacity: 1; }
 .wl-pop.floating { position: fixed; z-index: 45; }
 .be-block.be-cue { border-left-color: var(--good); }
 .be-block.be-cue.off .be-cue-row { opacity: .6; }
@@ -1563,3 +1558,16 @@ textarea.input.plan-editor { min-height: 0; height: calc(100vh - 330px); font-si
 .tb.resolved, .tb-key.resolved { background: var(--cat-4, #3FA35A); }
 .tb-key { display: inline-block; width: 9px; height: 9px; border-radius: 2px; vertical-align: -1px; }
 @media (max-width: 900px) { .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* block editor: folding scenes, the timed list, growing vault lines, columns and pictures in lore pages */
+.be-fold { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); border-radius: var(--r-sm); cursor: pointer; }
+.be-fold:hover { background: var(--surface-3); color: var(--text); }
+.be-fold svg, .be-kind svg, .be-chip svg, .be-menu-item svg { width: 15px; height: 15px; }
+.be-block.be-text.be-glance { flex-direction: column; align-items: stretch; gap: var(--s2); padding: var(--s3); background: var(--surface-2); border-left: 4px solid var(--line-strong); }
+.be-glance .be-cue-row { flex-wrap: nowrap; }
+.be-cue-row .input.grow { flex: 1; min-width: 120px; }
+.be-cue-row .input.be-time { width: 96px; flex: none; }
+.vault-line { resize: none; overflow: hidden; min-height: 36px; line-height: 20px; padding-block: var(--s2); }
+.md-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s4); margin: 0 0 var(--s4); align-items: start; }
+.md-col > :last-child { margin-bottom: 0; }
+.md img { max-width: 100%; height: auto; border-radius: var(--r-md); }

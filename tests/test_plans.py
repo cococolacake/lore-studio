@@ -371,3 +371,9 @@ def test_starters_images_and_play_order(tmp_path, monkeypatch):
     assert path.startswith("images/") and (camp.session_dir(s1) / path).is_file()
     a.save_plan(s1, f"## A\n![x]({path})\n")
     assert f'/c/sessions/{s1}/{path}' in a.live_scene(s1, "s1") and f'<img src="{path}"' in (camp.session_dir(s1) / "plan.html").read_text(encoding="utf-8")
+
+
+def test_an_empty_cue_and_a_label_that_repeats_the_title_are_left_out():
+    html = plans.render("## Always up {always}\nRope: 1 gp\n\n## Dock\n:::cue\n:::\n\n{encounter: Dock ambush}\n")
+    assert 'class="cue"' not in html and html.count(">Always up<") == 1
+    assert 'data-fl="encounter" data-name="Dock ambush"' in html

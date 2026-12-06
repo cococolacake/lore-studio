@@ -106,7 +106,7 @@ eyebrow: {campaign}
 # ---- inline Markdown ------------------------------------------------------------
 
 FL_KIND = {"actor": "actor", "monster": "actor", "table": "table", "scene": "scene", "sound": "sound", "playlist": "sound",
-           "handout": "handout"}
+           "handout": "handout", "encounter": "actor"}
 FL_ICON = {"actor": "&#9876;&#xFE0E; ", "table": "&#9856;&#xFE0E; ", "scene": "&#9873;&#xFE0E; ", "sound": "&#9835; ", "handout": "&#9993;&#xFE0E; "}
 
 
@@ -120,8 +120,8 @@ def inline(s):
     s = re.sub(r"`([^`]+)`", lambda m: keep(f"<code>{E(m.group(1))}</code>"), s)
     s = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", lambda m: keep(f'<span class="wl">{E((m.group(2) or m.group(1)).strip())}</span>'), s)
     # Foundry links: {actor:Goblin}, {table:Wild Magic}, {scene:The Cellar}, {sound:Tavern}, {handout:Wanted poster}
-    s = re.sub(r"\{(actor|monster|table|scene|sound|playlist|handout):\s*([^{}]+?)\s*\}",
-               lambda m: keep(f'<span class="fl fl-{FL_KIND[m.group(1)]}" data-fl="{FL_KIND[m.group(1)]}" data-name="{E(m.group(2))}">'
+    s = re.sub(r"\{(actor|monster|table|scene|sound|playlist|handout|encounter):\s*([^{}]+?)\s*\}",
+               lambda m: keep(f'<span class="fl fl-{FL_KIND[m.group(1)]}" data-fl="{"encounter" if m.group(1) == "encounter" else FL_KIND[m.group(1)]}" data-name="{E(m.group(2))}">'
                               f'{FL_ICON[FL_KIND[m.group(1)]]}{E(m.group(2))}</span>'), s)
     s = re.sub(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", lambda m: keep(f'<a href="{E(m.group(2))}">{inline(m.group(1))}</a>'), s)
     s = E(s, quote=False)
@@ -335,8 +335,10 @@ def _cue(title, body):
         acts.append(act)
     says = " · ".join("Stop all sound" if a["do"] == "stopall" else f'{CUE_SAYS[a["do"]]} {a["name"]}' + (f' ×{a["count"]}' if a.get("count", 1) > 1 else "")
                       for a in acts)
+    if not acts:
+        return ""                       # a cue with no steps yet has nothing to click
     return (f'<div class="cue" data-cue="{E(json.dumps(acts))}"><span class="nm">&#9654;&#xFE0E; {inline(title) or "Cue"}</span>'
-            f'<span class="ln">{E(says) or "Nothing to do yet"}</span></div>')
+            f'<span class="ln">{E(says)}</span></div>')
 
 
 def _card(arg, body):
@@ -653,6 +655,11 @@ code{{font-size:.9em;background:var(--bg);padding:1px 5px;border-radius:5px}}
 
 
 
+def _tag(sc, kind):
+    """The small label above a scene's title, left out when it would only say the title again (an Always up scene left unnamed)."""
+    return "" if sc["tag"].strip().lower() == sc["title"].strip().lower() else f'<span class="tag{kind}">{E(sc["tag"])}</span>'
+
+
 def _scene_body(sc):
     return _glance_body(sc["body"]) if sc["attrs"].get("glance") else blocks(sc["body"])
 
@@ -673,7 +680,7 @@ def render(text, campaign_name="", number=None):
         body = _scene_body(sc)
         kind = f' {E(sc["kind"])}' if sc.get("kind") else ""
         (side if sc["attrs"].get("always") else secs).append(
-            f'<section class="scene" id="{E(sc["id"])}"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
+            f'<section class="scene" id="{E(sc["id"])}"><div class="scene-head">{_tag(sc, kind)}'
             f'<h2>{inline(sc["title"])}</h2></div>{body}</section>')
     # the Always up scene sits beside the others and stays put while they scroll, as it does in live mode
     always = f'<aside class="always">{"".join(side)}</aside>' if side else ""
@@ -715,7 +722,7 @@ def render_scene(text, scene_id):
             ".col.shut>.colbtn{position:static;margin-top:4px}"
             ".col.shut::after{content:attr(data-name);writing-mode:vertical-rl;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}"
             "</style></head><body>"
-            f'<div class="wrap"><section class="scene"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
+            f'<div class="wrap"><section class="scene"><div class="scene-head">{_tag(sc, kind)}'
             f'<h2>{inline(sc["title"])}</h2></div>{body}</section></div></body></html>').replace("<body>", '<body class="live">', 1)
 
 

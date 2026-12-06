@@ -7,6 +7,10 @@
 
 - Build the plan out of **blocks**: scenes, read-aloud text with NPC lines and checks, notes and secrets, stat blocks, pictures and more. **Add a block** lists them, and typing `/` in an empty text block does too. Lore Studio renders the session notes page in your theme as you go.
 - **Drag blocks** by the handle that shows when you point at one, between scenes too. Alt+Up and Alt+Down move a block from the keyboard. Deleting a block shows an **Undo** button, and Ctrl+Z undoes moves and deletes.
+- **Click a block's handle** for more: put something beside it, duplicate it, or delete it. A scene's handle duplicates or deletes the scene, and the arrow next to it folds the scene away while you work on another.
+- Ctrl+B and Ctrl+I make the selected words bold or italic.
+- A **Session at a glance** scene gets a form for its timed list: what happens, how long, and whether it's a scene, a branch or free time.
+- An **Encounter** link places one of your saved encounters in Foundry, hidden, when you click it in live mode.
 - **Columns** put blocks side by side: a shop next to the scene, a picture beside your notes. Drop blocks into a column like anywhere else.
 - **Always up**: one column that stays on screen in live mode whatever scene is open, for the things you keep scrolling back to.
 - **Markdown** is one click away (the switch above the plan) and stays the saved file, `plan.md`. Edits in either view show up in the other, and anything the blocks don't have a form for is kept as you wrote it.

@@ -211,3 +211,20 @@ def test_putting_stock_back(a):
     a.vault_sell(shop["id"], "Oil", sid)
     again = a.vault_put_back(shop["id"], sid, "Oil")
     assert again["sold"] == [] and again["stock"][1]["qty"] == 1                   # a restocking shop's numbers don't move
+
+
+def test_places_and_factions_have_their_own_folders_and_fields(a):
+    place = a.vault_save({"kind": "place", "title": "The Old Mill", "fields": {"look": "Low beams", "secret": "A cellar door", "voice": "ignored"}})
+    faction = a.vault_save({"kind": "faction", "title": "The Lantern Guild", "fields": {"wants": "The river trade"}})
+    assert place["id"].startswith("GM Vault/Places/") and place["fields"] == {"look": "Low beams", "who": "", "secret": "A cellar door"}
+    assert faction["id"].startswith("GM Vault/Factions/") and faction["fields"]["wants"] == "The river trade"
+    assert a._camp().read_page(place["id"])["meta"]["visibility"] == "gm"
+
+
+def test_a_picture_dropped_in_a_lore_page_is_kept_in_the_campaign(a):
+    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    url = a.add_lore_image(png)
+    assert url.startswith("/c/images/") and (a._camp().root / url[3:]).exists()
+    assert a.add_lore_image(png) == url                      # the same picture twice is one file
+    with pytest.raises(campaign.CampaignError):
+        a.add_lore_image("data:text/html;base64,PGI+")

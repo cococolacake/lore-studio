@@ -2,7 +2,7 @@
 // The plan stays Markdown (see planblocks.js); this is a second view of the same text.
 import Sortable from "./vendor/sortable.esm.js";
 import { api } from "./api.js";
-import { h, btn, clear, modal, toast, toastError } from "./dom.js";
+import { h, btn, clear, modal, toast, toastError, store } from "./dom.js";
 import { icon } from "./icons.js";
 import { parsePlan, parsePage, parseBlocks, dumpPlan, dumpBlocks, frontGet, frontSet, SCENE_KINDS, sceneKind } from "./planblocks.js";
 import { vaultForm, VAULT_KINDS, VAULT_FIELDS } from "./vault.js";
@@ -42,6 +42,7 @@ const PALETTE = [
 const PAGE_PALETTE = [
   ["text", fenced("text")], ["Heading", "hash", fenced("text", "## Heading")], ["gm", fenced("gm")], ["callout", fenced("callout")],
   ["Table", "grid", fenced("text", "| Name | Notes |\n|---|---|\n|  |  |")], ["List of subpages", "list", fenced("text", "{{children}}")],
+  ["image", null], ["columns", () => ({ type: "columns", cols: [{ title: "", blocks: [] }, { title: "", blocks: [] }] })],
 ].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
 
 // {kind:Name} links that run in Foundry from live mode: [name in the block list, icon, kind, what the box asks for]
@@ -51,9 +52,10 @@ const LINKS = [
   ["Foundry link: monster or NPC", "claw", "actor", "An actor in Foundry"],
   ["Foundry link: roll table", "dice", "table", "A roll table in Foundry, or a lore page tagged #table"],
   ["Foundry link: handout", "image", "handout", "One of your handouts"],
+  ["Encounter", "claw", "encounter", "One of your encounters from the Monsters page"],
 ];
 
-const LINK = /^\{(actor|monster|table|scene|sound|playlist|handout):\s*([^{}]+?)\s*\}$/;
+const LINK = /^\{(actor|monster|table|scene|sound|playlist|handout|encounter):\s*([^{}]+?)\s*\}$/;
 /** A text block that is one Foundry link and nothing else shows as a chip, and can be dropped into another block's text. */
 const linkOf = (b) => (b.type === "text" ? b.body.trim().match(LINK) : null);
 
@@ -66,8 +68,11 @@ const add = (el, ...kids) => el.append(...kids.flat().filter(Boolean));
  * vault: show the GM vault's shelf, to drag NPCs, items and shops into scenes.
  * page: the text is a lore page, not a plan: one run of blocks, each with a GM only switch.
  * onType(textarea) and onKey(event, textarea) let the page add to typing (lore's [[link]] suggestions); onKey returns true when it took the key.
+ * addImage(dataUrl) saves a picture and answers with the address to write for it; without it there's no Picture block.
  */
-export function blockEditor({ text, sid, onChange, onlyScene = null, vault = false, page = false, onType, onKey }) {
+export function blockEditor({ text, sid, onChange, onlyScene = null, vault = false, page = false, onType, onKey, addImage }) {
+  const foldKey = `planFolded:${sid}`;
+  const folded = new Set(store.get(foldKey, []));
   const parse = page ? parsePage : parsePlan;
   let doc = parse(text);
   let sortables = [], menu = null, focusOn = null, lastArr = null;
@@ -140,7 +145,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     };
     const drawList = () => {
       const q = filter.value.trim().toLowerCase();
-      shown = [...(page ? PAGE_PALETTE : PALETTE), ...(page ? [] : LINKS.map(([name, ic, kind, ask]) => [name, ic, () => pickLink(kind, name, ask), "Foundry"])),
+      shown = [...(page ? PAGE_PALETTE : PALETTE).filter((p) => p[2] || addImage), ...(page ? [] : LINKS.map(([name, ic, kind, ask]) => [name, ic, () => pickLink(kind, name, ask), "Foundry"])),
         ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id), "GM vault"])].filter(([name]) => name.toLowerCase().includes(q));
       at = Math.min(at, Math.max(0, shown.length - 1));
       const item = (p) => { const i = shown.indexOf(p); return h("button.be-menu-item", { type: "button", role: "option", class: i === at ? "on" : "", "aria-selected": i === at,
@@ -171,17 +176,62 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
   /** Ask which sound, scene, actor, table or handout, from what Foundry and Lore Studio have. Gives a text block holding the link. */
   async function pickLink(kind, title, ask) {
     const [inv, tables, handouts] = await Promise.all([api.foundry_inventory().catch(() => ({})),
-      kind === "table" ? api.random_tables().catch(() => []) : [], kind === "handout" ? api.handouts().catch(() => []) : []]);
+      kind === "table" ? api.random_tables().catch(() => []) : [], kind === "handout" ? api.handouts().catch(() => []) : kind === "encounter" ? api.encounters().catch(() => []) : []]);
     const names = { sound: (inv.playlists || []).flatMap((pl) => [pl.name, ...pl.sounds.map((so) => so.name)]), scene: (inv.scenes || []).map((x) => x.name),
-      actor: (inv.actors || []).map((x) => x.name), table: [...tables.map((x) => x.title), ...(inv.tables || []).map((x) => x.name)], handout: handouts.map((x) => x.title) }[kind];
+      actor: (inv.actors || []).map((x) => x.name), table: [...tables.map((x) => x.title), ...(inv.tables || []).map((x) => x.name)], handout: handouts.map((x) => x.title), encounter: handouts.map((x) => x.name) }[kind];
     const name = h("input.input", { list: "be-link-names", placeholder: ask, "aria-label": ask });
     setTimeout(() => name.focus(), 50);
     const ok = await modal(title, h("div.stack.sm", name, h("datalist#be-link-names", [...new Set(names)].map((n) => h("option", { value: n }))),
       h("p.tiny.faint", { style: { margin: 0 } }, names.length ? "Pick one or type a name. It becomes a button in live mode."
-        : kind === "handout" ? "No handouts yet. Type the name of one you'll make." : "Foundry isn't connected, so type the name as it is in Foundry.")),
+        : kind === "handout" ? "No handouts yet. Type the name of one you'll make." : kind === "encounter" ? "No encounters yet. Make one on the Monsters page, or type the name of one you'll make." : "Foundry isn't connected, so type the name as it is in Foundry.")),
     [{ label: "Cancel", kind: "ghost", value: false }, { label: "Add", kind: "primary", icon: "plus", value: true }]);
     const picked = name.value.replace(/[{}]/g, "").trim();
     return ok && picked ? { type: "text", arg: "", body: `{${kind}:${picked}}` } : null;
+  }
+
+  /** A short menu of things to do, under `anchor`: [[label, icon, do it], ...]. */
+  function actions(anchor, items) {
+    closeMenu();
+    menu = h("div.be-menu", { role: "menu" }, items.filter(Boolean).map(([label, ic, run]) =>
+      h("button.be-menu-item", { type: "button", role: "menuitem", onclick: () => { closeMenu(); run(); } }, icon(ic), h("span", label))));
+    menu.addEventListener("keydown", (e) => {
+      const all = [...menu.children], i = all.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); anchor.focus(); }
+    });
+    document.body.append(menu);
+    const r = anchor.getBoundingClientRect();
+    menu.style.left = Math.max(8, r.left) + "px";
+    menu.style.top = Math.min(r.bottom + 4, window.innerHeight - menu.offsetHeight - 8) + "px";
+    document.addEventListener("mousedown", outside, true);
+    menu.firstChild.focus();
+  }
+
+  // ---- the at-a-glance list: "- branch: The offer | 20 min" lines, as a form -----------------
+
+  const GLANCE = /^\s*[-*]\s+(?:(branch|free):\s*)?(.+?)\s*\|\s*(.*?)\s*$/;
+  /** The rows of a text block that is all timed lines, or null when it's anything else (then it stays plain text). */
+  function glanceRows(b) {
+    if (b.type !== "text") return null;
+    const rows = b.body.split("\n").filter((l) => l.trim()).map((l) => l.match(GLANCE));
+    return rows.length && rows.every(Boolean) ? rows.map((m) => ({ kind: m[1] || "", text: m[2], time: m[3] })) : null;
+  }
+  function glanceBlock(el, b, del) {
+    const rows = b.rows || (b.rows = glanceRows(b));
+    const write = (redraw) => {
+      b.body = rows.map((r) => `- ${r.kind ? r.kind + ": " : ""}${r.text.replace(/[|\n]/g, " ").trim() || "Scene"} | ${r.time.replace(/[|\n]/g, " ").trim()}`).join("\n");
+      if (redraw) draw();
+      changed();
+    };
+    el.classList.add("be-glance");
+    add(el, h("div.be-head", h("span.be-kind", icon("clock"), "Timed list"), h("div.spacer"), del),
+      rows.map((r) => h("div.be-cue-row",
+        h("select.select.sm", { "aria-label": "Kind of line", onchange: (e) => { snapshot(); r.kind = e.target.value; write(false); } },
+          [["", "Scene"], ["branch", "Branch"], ["free", "Free time"]].map(([k, label]) => h("option", { value: k, selected: k === r.kind }, label))),
+        h("input.input.sm.grow", { value: r.text, placeholder: "What happens", "aria-label": "What happens", onfocus: snapshot, oninput: (e) => { r.text = e.target.value; write(false); } }),
+        h("input.input.sm.be-time", { value: r.time, placeholder: "15 min", "aria-label": "How long", onfocus: snapshot, oninput: (e) => { r.time = e.target.value; write(false); } }),
+        rows.length > 1 ? btn("", { icon: "x", size: "sm", kind: "ghost", title: "Remove this line", onclick: () => { snapshot(); rows.splice(rows.indexOf(r), 1); write(true); } }) : null)),
+      h("div.row", btn("Add a line", { icon: "plus", size: "sm", kind: "ghost", onclick: () => { snapshot(); rows.push({ kind: "", text: "", time: "" }); write(true); } })));
   }
 
   const readFile = (file) => new Promise((resolve, reject) => {
@@ -191,7 +241,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     fr.readAsDataURL(file);
   });
   async function imageBlock(file) {
-    try { return { type: "image", alt: "", src: await api.add_plan_image(sid, await readFile(file)) }; } catch (e) { toastError(e); return null; }
+    try { return { type: "image", alt: "", src: await addImage(await readFile(file)) }; } catch (e) { toastError(e); return null; }
   }
   function pickImage() {
     return new Promise((resolve) => {
@@ -222,7 +272,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
 
   const shelfList = h("div.be-shelf-list");
   const shelf = h("div.be-shelf", h("div.be-head", h("span.be-kind", icon("book"), "GM vault"), h("div.spacer"),
-    ["npc", "item", "shop"].map((k) => btn(VAULT_KINDS[k][0], { icon: "plus", size: "sm", kind: "ghost", title: `Make a new ${VAULT_KINDS[k][0].toLowerCase()} in the vault`,
+    ["npc", "item", "shop", "place", "faction"].map((k) => btn(VAULT_KINDS[k][0], { icon: "plus", size: "sm", kind: "ghost", title: `Make a new ${VAULT_KINDS[k][0].toLowerCase()} in the vault`,
       onclick: async () => { const e = await vaultForm({ kind: k }); if (e) { await loadVault(); addRef(e.id); } } }))), shelfList);
   function drawShelf() {
     clear(shelfList, vaultList?.length ? vaultList.map((e) => {
@@ -336,6 +386,15 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     ta.addEventListener("input", () => { b.body = ta.value; grow(); changed(); onType?.(ta); });
     ta.addEventListener("keydown", (e) => {
       if (onKey?.(e, ta)) return;
+      const mark = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && { b: "**", i: "*" }[e.key.toLowerCase()];
+      if (mark) {
+        e.preventDefault();
+        const [from, to] = [ta.selectionStart, ta.selectionEnd];
+        ta.setRangeText(mark + ta.value.slice(from, to) + mark, from, to);
+        ta.setSelectionRange(from + mark.length, to + mark.length);
+        ta.dispatchEvent(new Event("input"));
+        return;
+      }
       if (page && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "g") {
         e.preventDefault();
         gmOnly(b, arr, ta);
@@ -367,23 +426,20 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     mutate(() => { arr.splice(i, 1, ...made); focusOn = made.find((x) => x.type === "gm") || made[0]; });
   }
 
-  function blockEl(b, arr, nested) {
+  function blockEl(b, arr, nested, glance) {
     const known = KINDS[b.type];
     const [name, ic, hint, argHint] = known || [b.type, "box", "", "Options"];
-    const grip = h("button.be-grip", { type: "button", title: "Drag to move. Alt+Up and Alt+Down move it too.", "aria-label": `Move ${name}` }, icon("move"));
+    // the handle drags; a click on it opens what else you can do with the block
+    const grip = h("button.be-grip", { type: "button", title: "Drag to move, click for more. Alt+Up and Alt+Down move it too.", "aria-label": `${name}: move, or click for more`, "aria-haspopup": "menu",
+      onclick: () => actions(grip, [
+        nested || b.type === "columns" ? null : ["Put something beside it", "columns",
+          () => mutate(() => { arr[arr.indexOf(b)] = { type: "columns", cols: [{ title: "", blocks: [b] }, { title: "", blocks: [] }] }; })],
+        page ? [b.type === "gm" ? "Let players see it" : "Make it GM only", "lock", () => gmOnly(b, arr, el.querySelector(".be-area"))] : null,
+        ["Duplicate", "dup", () => mutate(() => { const { steps, ...rest } = b; arr.splice(arr.indexOf(b) + 1, 0, focusOn = structuredClone(rest)); })],
+        ["Delete", "trash", () => remove(b, arr)]]) }, icon("move"));
     const del = btn("", { icon: "x", size: "sm", kind: "ghost", title: "Delete this block", onclick: () => remove(b, arr) });
     del.classList.add("be-del");
     const el = h(`div.be-block.be-${known ? b.type : "other"}`, grip);
-    if (!page && !nested && b.type !== "columns") {
-      // any block can have something beside it: it moves into the first of two columns, ready for a neighbour
-      el.append(h("button.be-lock", { type: "button", title: "Put something beside this block: makes two columns with this block in the first",
-        onclick: () => mutate(() => { arr[arr.indexOf(b)] = { type: "columns", cols: [{ title: "", blocks: [b] }, { title: "", blocks: [] }] }; }) }, icon("columns")));
-    }
-    if (page) {
-      const lock = h("button.be-lock", { type: "button", "aria-pressed": b.type === "gm", title: b.type === "gm" ? "GM only. Click to let players see it." : "Make this GM only (Ctrl+Shift+G does it for the words you select)",
-        onclick: () => gmOnly(b, arr, el.querySelector(".be-area")) }, icon("lock"));
-      el.append(lock);
-    }
     el._block = b;
     el.addEventListener("keydown", (e) => {
       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.target.closest(".be-block") !== el) return;
@@ -396,7 +452,8 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     if (link) {
       el.classList.add("be-link");
       add(el, h("span.be-chip", { title: "Drag onto another block to put it in that block's text" }, icon((LINKS.find((l) => l[2] === link[1]) || LINKS[0])[1]), h("span", link[2])), del);
-    } else if (b.type === "text") add(el, area(b, arr, hint), del);
+    } else if (glance && glanceRows(b)) glanceBlock(el, b, del);
+    else if (b.type === "text") add(el, area(b, arr, hint), del);
     else if (b.type === "image") {
       add(el, h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"), del),
         h("img.be-img", { src: imageUrl(b.src), alt: b.alt }),
@@ -430,8 +487,8 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     return el;
   }
 
-  function listEl(arr, nested = false) {
-    const el = h("div.be-list", arr.map((b) => blockEl(b, arr, nested)));
+  function listEl(arr, nested = false, glance = false) {
+    const el = h("div.be-list", arr.map((b) => blockEl(b, arr, nested, glance)));
     el._arr = arr;
     return el;
   }
@@ -445,18 +502,30 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       add(el, page ? null : h("div.be-scene-head", h("span.be-kind", "Before the first scene")), listEl(s.blocks), addButton(s.blocks));
       return el;
     }
-    const kind = sceneKind(s.attrs);
+    const kind = sceneKind(s.attrs), shut = onlyScene == null && folded.has(s.title);
     if (kind === "always") el.classList.add("always");
     const title = h("input.be-title", { value: s.title, placeholder: "Scene title", "aria-label": "Scene title", onfocus: snapshot, oninput: () => { s.title = title.value; changed(); } });
-    const pick = h("select.select.sm.be-scene-kind", { "aria-label": "Kind of scene", onchange: () => mutate(() => { s.attrs = SCENE_KINDS.find(([k]) => k === pick.value)[2]; }) },
+    const pick = h("select.select.sm.be-scene-kind", { "aria-label": "Kind of scene", onchange: () => mutate(() => {
+      s.attrs = SCENE_KINDS.find(([k]) => k === pick.value)[2];
+      // an at-a-glance scene with nothing in it starts with one line of its timed list
+      if (pick.value === "glance" && !s.blocks.length) s.blocks.push({ type: "text", arg: "", body: "- Opening scene | 15 min" });
+    }) },
       SCENE_KINDS.map(([k, label]) => h("option", { value: k, selected: k === kind }, label)),
       kind === "custom" ? h("option", { value: "custom", selected: true, disabled: true }, "Custom") : null);
     add(el, h("div.be-scene-head",
-      onlyScene == null ? h("button.be-grip.be-scene-grip", { type: "button", title: "Drag to move the scene", "aria-label": `Move ${s.title}` }, icon("move")) : null,
+      onlyScene == null ? h("button.be-grip.be-scene-grip", { type: "button", title: "Drag to move the scene, click for more", "aria-label": `${s.title}: move, or click for more`, "aria-haspopup": "menu",
+        onclick: (e) => actions(e.currentTarget, [
+          ["Duplicate scene", "dup", () => mutate(() => { doc.scenes.splice(doc.scenes.indexOf(s) + 1, 0, focusOn = parsePlan(dumpPlan({ front: "", hasFront: false, scenes: [{ ...s, title: `${s.title} (copy)` }] })).scenes[0]); })],
+          ["Delete scene", "trash", () => { mutate(() => doc.scenes.splice(doc.scenes.indexOf(s), 1)); undoToast("Scene deleted"); }]]) }, icon("move")) : null,
+      onlyScene == null ? h("button.be-fold", { type: "button", "aria-expanded": !shut, title: shut ? "Show this scene's blocks" : "Fold this scene away", onclick: () => {
+        if (!folded.delete(s.title)) folded.add(s.title);
+        store.set(foldKey, [...folded]);
+        draw();
+      } }, icon(shut ? "right" : "down")) : null,
       title, pick,
       onlyScene == null ? btn("", { icon: "trash", size: "sm", kind: "ghost", title: "Delete this scene", onclick: () => { mutate(() => doc.scenes.splice(doc.scenes.indexOf(s), 1)); undoToast("Scene deleted"); } }) : null),
-    kind === "always" ? h("p.tiny.faint", { style: { margin: 0 } }, "Stays on screen in live mode, whatever scene is open.") : null,
-    listEl(s.blocks), addButton(s.blocks));
+    kind === "always" && !shut ? h("p.tiny.faint", { style: { margin: 0 } }, "Stays on screen in live mode, whatever scene is open.") : null,
+    shut ? h("p.small.faint", { style: { margin: 0 } }, s.blocks.length === 1 ? "1 block" : `${s.blocks.length} blocks`) : [listEl(s.blocks, false, kind === "glance"), addButton(s.blocks)]);
     if (s === focusOn) requestAnimationFrame(() => { title.focus(); title.select(); });
     return el;
   }
@@ -534,9 +603,9 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     if (l?._arr) lastArr = l._arr;
     if (e.target.classList.contains("be-area")) lastArea = { el: e.target, block: blockEl._block };
   });
-  root.addEventListener("dragover", (e) => { if (sid && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  root.addEventListener("dragover", (e) => { if (addImage && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
   root.addEventListener("drop", async (e) => {
-    if (!sid) return;
+    if (!addImage) return;
     const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
     e.preventDefault();

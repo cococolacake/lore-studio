@@ -209,6 +209,12 @@ export function foundryPanel(ctx, { sceneLinks = () => [], sessionId = null } = 
         toast(`Players moved to ${sc.name}`, "", "good", "check", 2500); return refresh();
       }
       if (kind === "sound") return playSound(name);
+      if (kind === "encounter") {
+        const enc = findByName(await api.encounters(), name);
+        if (!enc) return toast(`No encounter called “${name}”`, "Make it on the Monsters page.", "warn", "alert");
+        const r = await api.encounter_place(enc.id, true);
+        return toast(`Placed ${r.placed} token${r.placed === 1 ? "" : "s"}`, "Hidden. Reveal them when the fight starts.", "good", "hive");
+      }
       if (kind === "handout") {
         const all = await api.handouts();
         const x = findByName(all.map((y) => ({ ...y, name: y.title })), name);

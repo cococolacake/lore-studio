@@ -62,7 +62,9 @@ function blocks(src, opts) {
       }
       i = j + 1;
       const inner = blocks(body.join("\n"), opts);
-      if (kind === "gm") {
+      if (kind === "columns") out.push(`<div class="md-cols">${inner}</div>`);
+      else if (kind === "col") out.push(`<div class="md-col">${title ? `<div class="md-callout-title">${esc(title)}</div>` : ""}${inner}</div>`);
+      else if (kind === "gm") {
         if (!opts.playerView) out.push(`<div class="md-gm"><div class="md-gm-label">GM only${title ? " · " + esc(title) : ""}</div>${inner}</div>`);
       } else {
         out.push(`<div class="md-callout${kind !== "callout" ? " " + esc(kind) : ""}">${title ? `<div class="md-callout-title">${esc(title)}</div>` : ""}${inner}</div>`);

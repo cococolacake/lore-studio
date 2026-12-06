@@ -139,3 +139,7 @@ h1, h2, h3 { line-height: 1.25; letter-spacing: -.01em; }
 .embedmap { margin-bottom: 18px; }
 .embedhead { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 8px; }
 .stage.embedded { height: 68vh; min-height: 380px; }
+
+.md .md-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 0 0 16px; align-items: start; }
+.md .md-col > :last-child { margin-bottom: 0; }
+.md img { max-width: 100%; height: auto; border-radius: 12px; }

@@ -197,8 +197,8 @@ async function vaultPanel(ctx, id, meta) {
 function vaultTab(ctx, id, meta, list, names) {
   const again = () => { ctx.links = null; ctx.go("lore", { id, tab: "vault" }); };
   const isPerson = asList(meta.tags).some((t) => ["npc", "character", "villain"].includes(String(t).toLowerCase()));
-  const adds = (isPerson ? ["npc", "blank", "item", "shop"] : ["blank", "npc", "item", "shop"]).map((k, i) => btn(k === "blank" ? "Note" : VAULT_KINDS[k][0], { icon: "plus", size: "sm", kind: i ? "ghost" : "primary",
-    onclick: async () => { if (await vaultForm({ kind: k, title: k === "npc" || k === "blank" ? meta.title : "", about: id, about_title: meta.title })) again(); } }));
+  const adds = (isPerson ? ["npc", "blank", "item", "shop", "place", "faction"] : ["blank", "place", "faction", "npc", "item", "shop"]).map((k, i) => btn(k === "blank" ? "Note" : VAULT_KINDS[k][0], { icon: "plus", size: "sm", kind: i ? "ghost" : "primary",
+    onclick: async () => { if (await vaultForm({ kind: k, title: k === "item" || k === "shop" ? "" : meta.title, about: id, about_title: meta.title })) again(); } }));
   return h("div.stack.sm",
     list.map((e) => card({ title: h("span", e.title, h("span.chip.sm", { style: { marginLeft: "var(--s2)" } }, VAULT_KINDS[e.kind][0])),
       actions: h("div.row.nowrap", btn("Open", { size: "sm", kind: "ghost", onclick: () => ctx.go("lore", { id: e.id }) }),
@@ -291,7 +291,7 @@ async function editor(ctx, root, page) {
   refresh();
 
   // lore pages edit as blocks by default, with the Markdown a click away; either way the Markdown box holds the saved text
-  const blocks = blockEditor({ text: page.body, page: true, onType: (el) => suggest(el), onKey: (e) => popKey(e),
+  const blocks = blockEditor({ text: page.body, page: true, addImage: (d) => api.add_lore_image(d), onType: (el) => suggest(el), onKey: (e) => popKey(e),
     onChange: (md) => { ta.value = md; dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); } });
   blocks.el.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
   ctx.onLeave(() => blocks.destroy());
