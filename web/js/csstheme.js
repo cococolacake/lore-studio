@@ -35,11 +35,11 @@ function askInstalled(pack) {
 
 /** Ask where several dropped themes go: a pack name, "" for ungrouped, or null to cancel. */
 async function askPack(n) {
-  const inp = h("input.input", { placeholder: "Sweets" });
-  setTimeout(() => inp.focus(), 50);
+  const inp = h("input.input", { value: "New pack" });
+  setTimeout(() => inp.select(), 50);
   const r = await modal(`Put these ${n} themes in a pack?`, h("div.field", h("label", "Pack name"), inp),
     [{ label: "Leave ungrouped", kind: "ghost", value: "loose" }, { label: "Add to pack", kind: "primary", value: "pack" }]);
-  if (r === "pack") return inp.value.trim();
+  if (r === "pack") return inp.value.trim() || "New pack";
   return r === "loose" ? "" : null;
 }
 
@@ -100,7 +100,10 @@ export function cssThemes(ctx, { getCurrent, use }) {
     if (pack === null) return;
     let last = null;
     for (const f of css) {
-      try { last = await api.add_css_theme(f.name, await f.text(), pack); } catch (e) { toastError(e); }
+      try {
+        last = await api.add_css_theme(f.name, await f.text(), pack);
+        forgetCssTheme(last.name);   // a theme dropped again with the same name replaces the old one
+      } catch (e) { toastError(e); }
     }
     if (last) done(last, css.length);
   }
