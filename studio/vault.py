@@ -21,9 +21,8 @@ A plan points at an entry with a :::vault block. Lines inside it change a field 
 import re
 
 from . import claude, frontmatter, maps, recaps
-from .campaign import CampaignError
+from .campaign import VAULT as ROOT, CampaignError
 
-ROOT = "GM Vault"
 # kind: (folder, its fields in the order they're shown)
 KINDS = {"npc": ("NPCs", ("look", "voice", "persona", "wants", "secret")), "item": ("Items", ("rarity", "price", "properties")),
          "shop": ("Shops", ("owner",)), "blank": ("", ())}

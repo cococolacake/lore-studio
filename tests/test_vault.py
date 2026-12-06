@@ -110,3 +110,17 @@ def test_a_shop_pinned_on_a_map_says_where_it_is_and_who_has_been(a):
     a.save_plan(s7, f"## Docks\n:::vault {shop['id']}\n:::\n")
     html = a.live_scene(s7, "s1")
     assert "<dt>Where</dt><dd>Harbour</dd>" in html and "<dt>Visited</dt><dd>Session 3</dd>" in html
+
+
+def test_a_vault_entry_never_takes_a_player_pages_name(a):
+    camp = a._campaign
+    camp.create_page(None, "John Doe")
+    camp.write_page("John Doe", {"title": "John Doe", "tags": ["npc"]}, "A fighter.")
+    camp.create_page(None, "Millbrook")
+    camp.write_page("Millbrook", {"title": "Millbrook"}, "Home of [[John Doe]]. John drinks here.")
+    before = dict(camp.link_names())
+    a.vault_save({"kind": "npc", "title": "John Doe", "about": "John Doe", "fields": {"secret": "Owes the guild"}})
+    names = dict(camp.link_names())
+    assert names == before and names["John Doe"] == "John Doe" and names["John"] == "John Doe"
+    assert camp._resolve_page("john doe") == "John Doe"
+    assert [p["id"] for p in camp.read_page("John Doe")["backlinks"]["pages"]] == ["Millbrook"]
