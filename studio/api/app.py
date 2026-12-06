@@ -52,17 +52,23 @@ class AppApi:
     def list_css_themes(self):
         return csstheme.list_themes()
 
-    def add_css_theme(self, name, text):
-        saved, items = csstheme.add(name, text)
-        return {"name": saved, "themes": items}
+    def add_css_theme(self, name, text, pack=""):
+        saved, replaced, items = csstheme.add(name, text, pack)
+        return {"name": saved, "replaced": replaced, "themes": items}
+
+    def add_css_pack(self, source, mode=""):
+        return csstheme.add_pack(source, mode)
 
     def import_css_theme(self):
-        """Pick a .css theme with the system file picker (app window). None if cancelled."""
-        path = self._dialog("open", ("CSS themes (*.css)",))
+        """Pick a .css theme or a .zip pack with the system file picker (app window). None if cancelled.
+        A zip comes back like add_css_pack, with its path so the choice for an installed pack can follow."""
+        path = self._dialog("open", ("CSS themes and packs (*.css;*.zip)",))
         if not path:
             return None
-        saved, items = csstheme.add_from_path(path)
-        return {"name": saved, "themes": items}
+        if path.lower().endswith(".zip"):
+            return {**csstheme.add_pack({"path": path}), "path": path}
+        saved, replaced, items = csstheme.add_from_path(path)
+        return {"name": saved, "replaced": replaced, "themes": items}
 
     def css_theme(self, name):
         return csstheme.read(name)
@@ -70,7 +76,7 @@ class AppApi:
     def delete_css_theme(self, name):
         items = csstheme.delete(name)
         theme = settings.load()["theme"]
-        if theme.get("css") and theme["css"] == csstheme.clean_name(name):
+        if theme.get("css") and csstheme.clean_id(theme["css"]) == csstheme.clean_id(name):
             settings.save({"theme": {**theme, "css": ""}})
         return items
 

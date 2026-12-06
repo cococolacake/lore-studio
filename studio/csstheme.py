@@ -1,48 +1,121 @@
-"""CSS themes: .css files you drop into Settings > Appearance.
+"""CSS themes: .css files you drop into Settings > Appearance, alone or as a pack (.zip).
 
-They live in the data folder (css-themes/), so app updates never touch them. The one in use is
-named by settings theme["css"] and is loaded before web/css/custom.css, so custom.css still wins.
+They live in the data folder (css-themes/), so app updates never touch them. A pack is a subfolder;
+loose files at the top are ungrouped. A theme's id is "Pack/Theme", or just "Theme" when ungrouped.
+The one in use is named by settings theme["css"] and is loaded before web/css/custom.css, so
+custom.css still wins.
 """
+import base64
+import io
+import json
+import re
+import shutil
+import zipfile
 from pathlib import Path
 
 from . import paths
 from .util import safe_name
 
-MAX_BYTES = 8 * 1024 * 1024   # themes with embedded fonts and pictures are ~100 KB; this is plenty
+MAX_BYTES = 8 * 1024 * 1024        # themes with embedded fonts and pictures are ~250 KB; this is plenty
+MAX_PACK_BYTES = 64 * 1024 * 1024
+MANIFEST = "pack.json"
+
+_COLOUR = re.compile(r"^(#[0-9a-f]{3,8}|(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\))$", re.I)
+_LIGHT_ONLY = re.compile(r"--theme-modes\s*:\s*light\s*[;}]", re.I)
+_looks = {}   # path -> (mtime, accent, bg, light_only)
 
 
 def _dir() -> Path:
     return paths.sub("css-themes")
 
 
+def _base(name):
+    return re.split(r"[\\/]", name)[-1]
+
+
 def clean_name(name):
-    name = Path(str(name or "")).name
+    name = _base(str(name or ""))
     if name.lower().endswith(".css"):
         name = name[:-4]
     name = safe_name(name.strip().strip("."))
     return name[:80] or "My theme"
 
 
-def _file(name) -> Path:
-    return _dir() / f"{clean_name(name)}.css"
+def clean_id(theme_id):
+    """'Pack/Theme' or 'Theme', made safe. Anything deeper keeps only its last two parts."""
+    parts = [p for p in re.split(r"[\\/]+", str(theme_id or "")) if p.strip(" .")]
+    return "/".join(clean_name(p) for p in parts[-2:]) or "My theme"
+
+
+def _file(theme_id) -> Path:
+    return _dir() / f"{clean_id(theme_id)}.css"
+
+
+def _colour(text, var):
+    m = re.search(rf"{var}\s*:\s*([^;{{}}]+)", text)
+    value = m.group(1).strip() if m else ""
+    return value if _COLOUR.match(value) else None
+
+
+def _look(f: Path):
+    """The theme's accent and background colours and whether it's light only, read from its CSS."""
+    mtime = f.stat().st_mtime
+    hit = _looks.get(f)
+    if not hit or hit[0] != mtime:
+        text = f.read_text(encoding="utf-8", errors="replace")
+        hit = _looks[f] = (mtime, _colour(text, "--accent"), _colour(text, "--bg"), bool(_LIGHT_ONLY.search(text)))
+    return hit[1:]
+
+
+def _manifest(folder: Path):
+    try:
+        data = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _themes(folder: Path, pack=""):
+    overrides = _manifest(folder).get("swatches") if pack else None
+    out = []
+    for f in sorted(folder.glob("*.css"), key=lambda f: f.stem.lower()):
+        accent, bg, light_only = _look(f)
+        own = overrides.get(f.stem) if isinstance(overrides, dict) else None
+        if isinstance(own, str) and _COLOUR.match(own.strip()):
+            accent = own.strip()
+        out.append({"id": f"{pack}/{f.stem}" if pack else f.stem, "name": f.stem, "size": f.stat().st_size,
+                    "swatch": [c for c in (accent, bg) if c], "light_only": light_only})
+    return out
 
 
 def list_themes():
-    return [{"name": f.stem, "size": f.stat().st_size}
-            for f in sorted(_dir().glob("*.css"), key=lambda f: f.stem.lower())]
+    """Packs in name order, then the ungrouped themes (pack "") last."""
+    packs = [{"pack": d.name, "themes": _themes(d, d.name)}
+             for d in sorted(_dir().iterdir(), key=lambda d: d.name.lower()) if d.is_dir()]
+    packs = [p for p in packs if p["themes"]]
+    loose = _themes(_dir())
+    return packs + ([{"pack": "", "themes": loose}] if loose else [])
 
 
-def add(name, text):
-    """Save a theme (replacing one with the same name). Returns (saved name, the list)."""
+def _check(text):
     if not isinstance(text, str):
         raise RuntimeError("That file couldn't be read as text.")
     if "\x00" in text:
         raise RuntimeError("That doesn't look like a CSS file.")
     if len(text.encode("utf-8")) > MAX_BYTES:
         raise RuntimeError("That CSS file is over 8 MB, which is too big for a theme.")
-    f = _file(name)
+
+
+def add(name, text, pack=""):
+    """Save a theme, into a pack if one is named (replacing one with the same name there).
+    Returns (theme id, replaced?, the list)."""
+    _check(text)
+    theme_id = clean_id(f"{clean_name(pack)}/{clean_name(name)}" if (pack or "").strip() else clean_name(name))
+    f = _file(theme_id)
+    replaced = f.is_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(text, encoding="utf-8")
-    return f.stem, list_themes()
+    return theme_id, replaced, list_themes()
 
 
 def add_from_path(path):
@@ -54,13 +127,87 @@ def add_from_path(path):
     return add(p.name, p.read_text(encoding="utf-8", errors="replace"))
 
 
-def read(name):
-    f = _file(name)
-    return f.read_text(encoding="utf-8", errors="replace") if name and f.is_file() else ""
+def add_pack(source, mode=""):
+    """Install a pack from a .zip: source is {"path": ...} or {"name": file name, "data": base64}.
+    Only .css files and pack.json are taken; folders inside the zip are flattened.
+    If the pack is already installed and mode isn't "update" (keep themes the zip doesn't have) or
+    "replace" (remove the old pack first), nothing is written and {"exists": pack} comes back."""
+    if source.get("path"):
+        p = Path(source["path"])
+        if p.suffix.lower() != ".zip":
+            raise RuntimeError("Pick a .zip file.")
+        zip_name, raw = p.name, p
+    else:
+        zip_name, raw = source.get("name") or "Theme pack.zip", io.BytesIO(base64.b64decode(source.get("data") or ""))
+    try:
+        z = zipfile.ZipFile(raw)
+    except zipfile.BadZipFile:
+        raise RuntimeError("That .zip file couldn't be opened.") from None
+    with z:
+        members = [i for i in z.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX/")
+                   and not _base(i.filename).startswith("._")]
+        css = [i for i in members if i.filename.lower().endswith(".css")]
+        manifest = next((i for i in members if _base(i.filename) == MANIFEST), None)
+        if not css:
+            raise RuntimeError("That .zip has no .css themes in it.")
+        if any(i.file_size > MAX_BYTES for i in css):
+            raise RuntimeError("A theme in that .zip is over 8 MB, which is too big for a theme.")
+        if sum(i.file_size for i in css) > MAX_PACK_BYTES:
+            raise RuntimeError("That pack is over 64 MB, which is too big.")
+        info = {}
+        if manifest and manifest.file_size < 1024 * 1024:
+            try:
+                info = json.loads(z.read(manifest).decode("utf-8"))
+            except ValueError:
+                info = {}
+        info = info if isinstance(info, dict) else {}
+        pack = clean_name(info.get("name") if isinstance(info.get("name"), str) else Path(zip_name).stem)
+        folder = _dir() / pack
+        if folder.is_dir() and mode not in ("update", "replace"):
+            return {"exists": pack}
+        texts = {clean_name(i.filename): z.read(i).decode("utf-8", errors="replace") for i in css}
+    for text in texts.values():
+        _check(text)
+    if mode == "replace":
+        shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in texts.items():
+        (folder / f"{name}.css").write_text(text, encoding="utf-8")
+    if info:
+        (folder / MANIFEST).write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"pack": pack, "id": f"{pack}/{min(texts, key=str.lower)}", "count": len(texts), "themes": list_themes()}
 
 
-def delete(name):
-    f = _file(name)
+def read(theme_id):
+    f = _file(theme_id)
+    return f.read_text(encoding="utf-8", errors="replace") if theme_id and f.is_file() else ""
+
+
+def delete(theme_id):
+    f = _file(theme_id)
     if f.is_file():
         f.unlink()
+    folder = f.parent
+    if folder != _dir() and not any(folder.glob("*.css")):   # the pack's last theme went
+        shutil.rmtree(folder, ignore_errors=True)
     return list_themes()
+
+
+def backup_files():
+    """(file, path inside the backup under app/css-themes/) for every theme and pack manifest."""
+    root = _dir()
+    return [(f, f.relative_to(root).as_posix()) for f in sorted(root.rglob("*"))
+            if f.is_file() and len(f.relative_to(root).parts) <= 2
+            and (f.suffix.lower() == ".css" or (f.name == MANIFEST and f.parent != root))]
+
+
+def restore_file(rel, data):
+    """Put back one file from a backup (rel as backup_files() named it)."""
+    if rel.lower().endswith(".css"):
+        target = _file(rel)
+    elif Path(rel).name == MANIFEST and len(Path(rel).parts) == 2:
+        target = _dir() / clean_name(Path(rel).parts[0]) / MANIFEST
+    else:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)

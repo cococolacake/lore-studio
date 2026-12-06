@@ -15,7 +15,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import __version__, paths, settings
+from . import __version__, csstheme, paths, settings
 from .util import read_json, write_json
 
 SKIP_DIRS = {"player-site", "__pycache__", ".git"}            # rebuilt from the campaign at any time
@@ -112,8 +112,8 @@ def export(camp, dest, include_media=False, include_settings=True, include_secre
             z.writestr("app/settings.json", json.dumps(_scrub_settings(settings.load(), include_secrets), indent=2, ensure_ascii=False))
             for t in sorted(paths.themes_dir().glob("*.json")):
                 z.write(t, f"app/themes/{t.name}")
-            for t in sorted(paths.sub("css-themes").glob("*.css")):
-                z.write(t, f"app/css-themes/{t.name}")
+            for t, rel in csstheme.backup_files():
+                z.write(t, f"app/css-themes/{rel}")
         manifest = {"lore_studio": __version__, "exported": time.strftime("%Y-%m-%d %H:%M"), "campaign": camp.name,
                     "folder_name": root.name, "includes": {"recordings": bool(include_media), "settings": bool(include_settings),
                                                             "secrets": bool(include_secrets)},
@@ -212,8 +212,8 @@ def restore(zip_path, parent, restore_settings=False, log=print, progress=None):
             for name_ in z.namelist():
                 if name_.startswith("app/themes/") and name_.endswith(".json"):
                     (paths.themes_dir() / Path(name_).name).write_bytes(z.read(name_))
-                elif name_.startswith("app/css-themes/") and name_.endswith(".css"):
-                    (paths.sub("css-themes") / Path(name_).name).write_bytes(z.read(name_))
+                elif name_.startswith("app/css-themes/"):
+                    csstheme.restore_file(name_.removeprefix("app/css-themes/"), z.read(name_))
             log("Settings restored.")
     log("Restored.")
     return str(target)
