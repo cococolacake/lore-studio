@@ -59,12 +59,7 @@ title: {title}
 eyebrow: {campaign}
 ---
 
-## Previously {{tag="Recap"}}
-:::read Read aloud · Previously
-{previously}
-:::
-
-## Opening
+{previously}## Opening
 :::read
 :::
 
@@ -87,6 +82,13 @@ eyebrow: {campaign}
 ## Cliffhanger
 :::read
 :::
+"""
+
+PREVIOUSLY = """## Previously {{tag="Recap"}}
+:::read Read aloud · Previously
+{recap}
+:::
+
 """
 
 BLANK = """---
@@ -626,6 +628,13 @@ def render_scene(text, scene_id):
             ".gm li.done>.tickbox{background:var(--accent);box-shadow:none}"
             ".gm li.done>.tickbox::after{content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}"
             ".gm li.done{color:var(--muted)}.gm li.done>:not(.tickbox):not(ul):not(ol){text-decoration:line-through;text-decoration-color:var(--accent)}"
+            ".cols{display:flex;flex-wrap:wrap}.col{flex:1 1 200px;position:relative}.col-title{padding-right:28px}"
+            ".colbtn{all:unset;box-sizing:border-box;position:absolute;top:-4px;right:0;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;"
+            "color:var(--muted);font-weight:700;cursor:pointer}.colbtn:hover{background:var(--accent-soft);color:var(--accent-text)}"
+            ".colbtn:focus-visible{box-shadow:0 0 0 2px var(--accent)}"
+            ".col.shut{flex:0 0 32px;min-height:120px;border-radius:8px;background:var(--bg);align-items:center}.col.shut>:not(.colbtn){display:none}"
+            ".col.shut>.colbtn{position:static;margin-top:4px}"
+            ".col.shut::after{content:attr(data-name);writing-mode:vertical-rl;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}"
             "</style></head><body>"
             f'<div class="wrap"><section class="scene"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
             f'<h2>{inline(sc["title"])}</h2></div>{body}</section></div></body></html>').replace("<body>", '<body class="live">', 1)

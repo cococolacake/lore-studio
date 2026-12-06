@@ -12,6 +12,7 @@ import { boardsCard } from "./boards.js";
 import { remindBeforeLive } from "../checklist.js";
 import { npcCards, tablesCard } from "../livetools.js";
 import { themedNotes, followTheme } from "../notestheme.js";
+import { blockEditor } from "../blockeditor.js";
 
 const hms = (sec) => { sec = Math.max(0, Math.floor(sec || 0)); return `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(Math.floor(sec % 3600 / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`; };
 
@@ -81,6 +82,7 @@ export default {
     } });
     const prevBtn = btn("", { icon: "left", title: "Previous scene", onclick: () => { const i = idx(); if (i > 0) go(st.scenes[i - 1].id); } });
     const title = h("div.grow", h("div.small.faint", "Now playing"), h("h1.page-title", { style: { margin: 0, fontSize: "24px" } }, ""));
+    const rearrangeBtn = btn("Rearrange", { icon: "move", size: "sm", kind: "ghost", title: "Move this scene's blocks around, or change them, without leaving live mode", onclick: () => (editor ? closeEditor() : openEditor()) });
     const doneSlot = h("span");
     function drawDoneBtn() {
       const sc = st.scenes[idx()];
@@ -116,6 +118,73 @@ export default {
       const mine = all.filter((x) => x.session === sid);
       if (mine.length) clear(sessionHandouts, card({ title: "Handouts" }, h("div.stack.sm", mine.map((x) => handoutCard(ctx, x, { compact: true })))));
     }).catch(() => {});
+    // {actor:…}, {table:…}, {scene:…}, {sound:…}, {handout:…} links in the plan run in Foundry
+    const wireLinks = (doc) => doc.querySelectorAll(".fl").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      // a {table:…} that's also one of Lore Studio's own tables rolls here, with or without Foundry
+      if (el.dataset.fl === "table" && tables.rollByName(el.dataset.name)) return;
+      fpanel.act(el.dataset.fl, el.dataset.name);
+    }));
+
+    // ---- always up: the plan's {always} scene stays beside whichever scene is open
+    const main = h("div.live-main", frame);
+    const alwaysKey = `liveAlwaysShut:${sid}`;
+    let alwaysBox = null, alwaysFrame = null;
+    if (st.always) {
+      alwaysFrame = h("iframe.live-scene", { sandbox: "allow-same-origin", title: "Always up" });
+      followTheme(alwaysFrame);
+      alwaysFrame.addEventListener("load", () => wireLinks(alwaysFrame.contentDocument));
+      const toggle = h("button.live-always-toggle", { type: "button", onclick: () => { store.set(alwaysKey, !store.get(alwaysKey, false)); drawAlways(); } });
+      alwaysBox = h("div.live-always", toggle, alwaysFrame);
+      const drawAlways = () => {
+        const shut = store.get(alwaysKey, false);
+        alwaysBox.classList.toggle("shut", shut);
+        alwaysBox.parentElement?.classList.toggle("always-shut", shut);
+        toggle.setAttribute("aria-expanded", !shut);
+        toggle.title = shut ? "Show the Always up column" : "Hide the Always up column";
+        clear(toggle, icon(shut ? "left" : "right"), shut ? h("span", "Always up") : null);
+      };
+      alwaysBox.draw = drawAlways;
+    }
+    const loadAlways = async () => { if (alwaysFrame) alwaysFrame.srcdoc = themedNotes(await api.live_scene(sid, "always")); };
+
+    // ---- rearrange: the open scene as blocks, saved to the plan as you go
+    let editor = null, planVersion = null, saveTimer = null, unsaved = null;
+    async function saveEdit() {
+      clearTimeout(saveTimer);
+      if (unsaved == null) return;
+      const text = unsaved;
+      unsaved = null;
+      const r = await api.save_plan(sid, text, planVersion);
+      if (r.conflict) toast("Not saved", "plan.md changed outside Lore Studio, so your edits went to plan.unsaved.md.", "warn", "alert", 0);
+      planVersion = r.version;
+    }
+    async function openEditor() {
+      const sc = st.scenes[idx()];
+      if (!sc) return;
+      try {
+        const p = await api.plan(sid);
+        planVersion = p.version;
+        editor = blockEditor({ text: p.text, sid, onlyScene: p.scenes.findIndex((x) => x.id === sc.id),
+          onChange: (t) => { unsaved = t; clearTimeout(saveTimer); saveTimer = setTimeout(() => saveEdit().catch(toastError), 600); } });
+        clear(main, editor.el);
+        clear(rearrangeBtn, icon("check"), "Done");
+      } catch (e) { toastError(e); }
+    }
+    async function closeEditor() {
+      if (!editor) return;
+      try { await saveEdit(); } catch (e) { toastError(e); }
+      editor.destroy();
+      editor = null;
+      clear(main, frame);
+      clear(rearrangeBtn, icon("move"), "Rearrange");
+      st = await api.live_state(sid);
+      drawSide();
+      loadScene();
+      loadAlways();
+    }
+    ctx.onLeave(() => { saveEdit().catch(() => {}); editor?.destroy(); });
+
     async function loadScene() {
       const sc = st.scenes[idx()];
       title.lastChild.textContent = sc ? sc.title : "No plan";
@@ -127,14 +196,31 @@ export default {
       frame.onload = () => {
         const doc = frame.contentDocument;
         npc.setScene(doc.body?.innerText || "");
-        // {actor:…}, {table:…}, {scene:…}, {sound:…}, {handout:…} links in the plan run in Foundry
-        doc.querySelectorAll(".fl").forEach((el) => el.addEventListener("click", (e) => {
-          e.stopPropagation();
-          // a {table:…} that's also one of Lore Studio's own tables rolls here, with or without Foundry
-          if (el.dataset.fl === "table" && tables.rollByName(el.dataset.name)) return;
-          fpanel.act(el.dataset.fl, el.dataset.name);
-        }));
+        wireLinks(doc);
         fpanel.refresh();
+        // each column folds down to a strip with its title, and stays that way for this scene
+        const colsKey = `liveColsShut:${sid}`;
+        doc.querySelectorAll(".cols > .col").forEach((col, i) => {
+          col.dataset.name = col.querySelector(":scope > .col-title")?.textContent || `Column ${i + 1}`;
+          const fold = doc.createElement("button");
+          fold.className = "colbtn";
+          const draw = () => {
+            const shut = ((store.get(colsKey, {})[sc.id]) || []).includes(i);
+            col.classList.toggle("shut", shut);
+            fold.textContent = shut ? "+" : "\u2212";
+            fold.title = `${shut ? "Show" : "Hide"} ${col.dataset.name}`;
+            fold.setAttribute("aria-expanded", !shut);
+          };
+          fold.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const all = store.get(colsKey, {}), mine = new Set(all[sc.id] || []);
+            if (!mine.delete(i)) mine.add(i);
+            store.set(colsKey, { ...all, [sc.id]: [...mine] });
+            draw();
+          });
+          col.prepend(fold);
+          draw();
+        });
         const items = [...doc.querySelectorAll(".gm li")];
         const done = new Set((st.live.ticks || {})[sc.id] || []);
         // each beat gets its own tick box, so clicking the text (to read, or open a menu) never ticks it
@@ -158,6 +244,7 @@ export default {
     }
     async function go(id, chapter = false) {
       try {
+        await closeEditor();
         st.live = await api.live_update(sid, { current: id });
         drawSide();
         loadScene();
@@ -204,10 +291,11 @@ export default {
     }
 
     root.append(
-      h("div.live-bar", prevBtn, title, doneSlot, recBtn, nextBtn),
+      h("div.live-bar", prevBtn, title, st.has_plan ? rearrangeBtn : null, doneSlot, recBtn, nextBtn),
       st.has_plan
-        ? h("div.live-grid",
-          h("div.live-main", frame),
+        ? h("div.live-grid", { class: alwaysBox ? "has-always" : "" },
+          main,
+          alwaysBox,
           h("div.stack.live-aside",
             fpanel.el,
             npc.el,
@@ -222,6 +310,8 @@ export default {
         : card(null, empty("scroll", "This session has no plan yet", st.has_html ? "Turn its HTML notes into a plan to run it here." : "Write a plan first, then run it from here.",
           btn("Open the plan", { icon: "edit", kind: "primary", onclick: () => ctx.go("sessions", { id: sid, tab: "notes" }) }))));
     if (st.has_plan) loadScene();
+    alwaysBox?.draw();
+    loadAlways();
     document.addEventListener("keydown", keys);
     ctx.onLeave(() => document.removeEventListener("keydown", keys));
     function keys(e) {

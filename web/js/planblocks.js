@@ -126,6 +126,7 @@ export const SCENE_KINDS = [
   ["branch", "Branch", '.branch tag="Branch"'],
   ["free", "Free time", '.free tag="Free time"'],
   ["divine", "Divine", '.divine tag="Divine"'],
+  ["recap", "Recap", 'tag="Recap"'],
   ["glance", "At a glance", "glance"],
   ["always", "Always up", "always"],
 ];

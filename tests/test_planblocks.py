@@ -51,7 +51,7 @@ def through_blocks(texts):
 
 
 def test_plans_survive_the_block_editor():
-    texts = [PLAN, BLOCKY, MESSY, demo.PLAN_4, plans.TEMPLATE.format(title="New", campaign="C", previously="They met."), ""]
+    texts = [PLAN, BLOCKY, MESSY, demo.PLAN_4, plans.TEMPLATE.format(title="New", campaign="C", previously=plans.PREVIOUSLY.format(recap="They met.")), ""]
     for src, got in zip(texts, through_blocks(texts)):
         assert plans.render(got["text"]) == plans.render(src)
         assert plans.word_count(got["text"]) == plans.word_count(src)

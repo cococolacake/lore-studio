@@ -31,6 +31,7 @@ const PALETTE = [
 ].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
 
 const autoGrows = CSS.supports("field-sizing", "content");
+const add = (el, ...kids) => el.append(...kids.flat().filter(Boolean));
 
 /**
  * blockEditor({ text, sid, onChange, onlyScene }) -> { el, getText, setText, insertMarkdown, undo, destroy }
@@ -196,13 +197,13 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
       e.preventDefault();
       mutate(() => { arr.splice(i, 1); arr.splice(to, 0, b); focusOn = b; });
     });
-    if (b.type === "text") el.append(area(b, arr, hint), del);
+    if (b.type === "text") add(el, area(b, arr, hint), del);
     else if (b.type === "image") {
-      el.append(h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"), del),
+      add(el, h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"), del),
         h("img.be-img", { src: imageUrl(b.src), alt: b.alt }),
         h("input.input.sm", { value: b.alt, placeholder: "Caption (optional)", "aria-label": "Caption", onfocus: snapshot, oninput: (e) => { b.alt = e.target.value; changed(); } }));
     } else if (b.type === "columns") {
-      el.append(h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"),
+      add(el, h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"),
         btn("Add a column", { icon: "plus", size: "sm", kind: "ghost", onclick: () => mutate(() => b.cols.push({ title: "", blocks: [] })) }), del),
       h("div.be-cols", b.cols.map((c) => h("div.be-col",
         h("div.be-head",
@@ -210,7 +211,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
           b.cols.length > 1 ? btn("", { icon: "x", size: "sm", kind: "ghost", title: "Remove this column", onclick: () => { mutate(() => b.cols.splice(b.cols.indexOf(c), 1)); if (c.blocks.length) undoToast("Column removed"); } }) : null),
         listEl(c.blocks), addButton(c.blocks)))));
     } else {
-      el.append(h("div.be-head", h("span.be-kind", icon(ic), name),
+      add(el, h("div.be-head", h("span.be-kind", icon(ic), name),
         argHint || b.arg ? h("input.be-label", { value: b.arg, placeholder: argHint || "", "aria-label": argHint || "Options", onfocus: snapshot, oninput: (e) => { b.arg = e.target.value; changed(); } }) : h("div.spacer"),
         del), area(b, arr, hint));
     }
@@ -230,7 +231,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
     const el = h("section.be-scene");
     el._scene = s;
     if (s.title == null) {
-      el.append(h("div.be-scene-head", h("span.be-kind", "Before the first scene")), listEl(s.blocks), addButton(s.blocks));
+      add(el, h("div.be-scene-head", h("span.be-kind", "Before the first scene")), listEl(s.blocks), addButton(s.blocks));
       return el;
     }
     const kind = sceneKind(s.attrs);
@@ -239,7 +240,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
     const pick = h("select.select.sm.be-scene-kind", { "aria-label": "Kind of scene", onchange: () => mutate(() => { s.attrs = SCENE_KINDS.find(([k]) => k === pick.value)[2]; }) },
       SCENE_KINDS.map(([k, label]) => h("option", { value: k, selected: k === kind }, label)),
       kind === "custom" ? h("option", { value: "custom", selected: true, disabled: true }, "Custom") : null);
-    el.append(h("div.be-scene-head",
+    add(el, h("div.be-scene-head",
       onlyScene == null ? h("button.be-grip.be-scene-grip", { type: "button", title: "Drag to move the scene", "aria-label": `Move ${s.title}` }, icon("move")) : null,
       title, pick,
       onlyScene == null ? btn("", { icon: "trash", size: "sm", kind: "ghost", title: "Delete this scene", onclick: () => { mutate(() => doc.scenes.splice(doc.scenes.indexOf(s), 1)); undoToast("Scene deleted"); } }) : null),
@@ -273,9 +274,10 @@ export function blockEditor({ text, sid, onChange, onlyScene = null }) {
       onlyScene == null ? h("div.row", btn("Add a scene", { icon: "plus", size: "sm", onclick: () => mutate(() => { doc.scenes.push(focusOn = { title: "New Scene", attrs: "", blocks: [] }); }) }),
         hasAlways ? null : btn("Add an Always up column", { icon: "columns", size: "sm", kind: "ghost", title: "A column that stays on screen in live mode, whatever scene is open",
           onclick: () => mutate(() => { const note = { type: "note", arg: "", body: "" }; doc.scenes.push({ title: "Always up", attrs: "always", blocks: [note] }); focusOn = note; }) })) : null);
-    const common = { animation: 150, fallbackOnBody: true, swapThreshold: 0.65, ghostClass: "be-ghost", onStart: snapshot };
+    const common = { animation: 150, forceFallback: true, fallbackOnBody: true, fallbackTolerance: 4, swapThreshold: 0.65, ghostClass: "be-ghost", onStart: snapshot };
     sortables = [...root.querySelectorAll(".be-list")].map((l) => new Sortable(l, { ...common, draggable: ".be-block", handle: ".be-grip", onEnd: sync,
-      group: { name: "blocks", put: (to, from, dragged) => !(dragged._block?.type === "columns" && to.el.closest(".be-col")) } }));
+      // only blocks go in a block list (never a whole scene), and columns don't go inside columns
+      group: { name: "blocks", put: (to, from, dragged) => !!dragged._block && !(dragged._block.type === "columns" && to.el.closest(".be-col")) } }));
     if (onlyScene == null) sortables.push(new Sortable(scenes, { ...common, draggable: ".be-scene", handle: ".be-scene-grip",
       onEnd: () => {
         doc.scenes = [...scenes.children].map((c) => c._scene);

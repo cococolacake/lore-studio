@@ -153,7 +153,8 @@ class SessionsApi:
         elif starter == "blank":
             text = plans.BLANK.format(title=s["title"], campaign=c.name)
         else:
-            text = plans.TEMPLATE.format(title=s["title"], campaign=c.name, previously=self._previous_recap(sid))
+            recap = self._previous_recap(sid)
+            text = plans.TEMPLATE.format(title=s["title"], campaign=c.name, previously=plans.PREVIOUSLY.format(recap=recap) if recap else "")
         (d / "plan.md").write_text(text, encoding="utf-8")
         return self.plan(sid)
 

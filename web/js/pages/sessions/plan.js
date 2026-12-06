@@ -164,14 +164,16 @@ export async function planTab(ctx, body, s) {
   const help = h("details.plan-help", h("summary", "How plans are written"), h("div.small.muted",
     h("p", h("b", "## Title"), " starts a scene (numbered automatically from ", h("code", "first_scene"), "). Add ", h("code", '{.branch tag="Branch"}'), " for a coloured tag, ", h("code", "{glance}"), " for the at-a-glance section."),
     h("p", h("code", ":::read"), ", ", h("code", ":::divine"), ", ", h("code", ":::note"), ", ", h("code", ":::pc Name"), ", ", h("code", ":::act Name | description"), ", ", h("code", ":::cast"), " … ", h("code", ":::"), " make the boxes. Inside read-aloud, ", h("code", 'Name: "words"'), " is dialogue and ", h("code", "~ text"), " is a check line."),
-    h("p", "Everything else is GM notes in Markdown. Under a bullet, indented ", h("code", "> lines"), " are quoted options (", h("code", ">>"), " for gold). In the at-a-glance list, ", h("code", "- branch: Text | 10 min"), " adds the time.")));
+    h("p", "Everything else is GM notes in Markdown. Under a bullet, indented ", h("code", "> lines"), " are quoted options (", h("code", ">>"), " for gold). In the at-a-glance list, ", h("code", "- branch: Text | 10 min"), " adds the time."),
+    h("p", h("code", ":::columns"), " puts blocks side by side: one ", h("code", ":::col Title"), " … ", h("code", ":::"), " per column. A scene marked ", h("code", "{always}"), " stays on screen in live mode. ", h("code", "![caption](images/map.png)"), " on its own line is a picture.")));
 
   const viewPick = h("div.seg", { role: "group", "aria-label": "How to edit the plan" },
     [["blocks", "Blocks"], ["markdown", "Markdown"]].map(([v, label]) => h("button", { type: "button", "data-view": v, title: v === "markdown" ? "Advanced: the plan as plain text" : "Drag blocks around",
       onclick: () => { if (v !== view) setView(v); } }, label)));
   function setView(v) {
     // carry the text across, so nothing typed in one view is missing from the other
-    if (v === "markdown") ta.value = blocks.getText(); else blocks.setText(ta.value);
+    if (v === "markdown") ta.value = blocks.getText();
+    else if (ta.value !== blocks.getText()) blocks.setText(ta.value);   // untouched Markdown keeps the blocks' undo history
     store.set("planView", view = v);
     showView();
   }

@@ -93,7 +93,7 @@ def test_carry_over_keeps_numbers():
 
 
 def test_template_renders():
-    html = plans.render(plans.TEMPLATE.format(title="New", campaign="C", previously="They met."), "C", 24)
+    html = plans.render(plans.TEMPLATE.format(title="New", campaign="C", previously=plans.PREVIOUSLY.format(recap="They met.")), "C", 24)
     assert "Session 24: New" in html and "They met." in html
 
 
