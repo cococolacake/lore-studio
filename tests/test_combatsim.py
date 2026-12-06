@@ -80,3 +80,10 @@ def test_needs_party_and_monsters():
         S.simulate([], [(srd("Goblin"), 1)])
     with pytest.raises(ValueError):
         S.simulate([pc("A")], [])
+
+
+def test_result_lists_every_option_a_character_can_use():
+    attacks = [{"name": f"Spell {i}", "kind": "attack", "to_hit": 8, "damage": [{"formula": "1d10", "type": "fire"}]} for i in range(12)]
+    heals = [{"name": f"Heal {i}", "formula": "1d8", "level": 0} for i in range(6)]
+    r = S.simulate([pc("Namid", 9, attacks=attacks, heals=heals)], [(srd("Goblin"), 1)], runs=5, seed=3)
+    assert len(r["party"][0]["options"]) == 12 and len(r["party"][0]["heals"]) == 6

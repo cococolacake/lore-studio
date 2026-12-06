@@ -1,10 +1,14 @@
 """Sessions: the list, plans, live mode, recordings, transcripts and the transcription environment."""
+import base64
 import hashlib
 import re
+import shutil
 import time
 from pathlib import Path
+from urllib.parse import quote
 
-from .. import campaign, frontmatter, obs, plans, recaps, settings, transcription
+from .. import campaign, frontmatter, obs, plans, recaps, settings, transcription, vault
+from ..banners import IMAGE_TYPES
 from ..util import Task, read_json, write_json
 
 
@@ -43,7 +47,12 @@ class SessionsApi:
     def _plan_html(self, sid, text):
         c = self._camp()
         s = c.read_session(sid)
-        return plans.render(text, c.name, s.get("number"))
+        return plans.render(vault.expand(c, text, sid), c.name, s.get("number"))
+
+    @staticmethod
+    def _in_app(sid, html):
+        """Saved notes find their pictures next to plan.html; a frame inside the app needs the full address."""
+        return html.replace('<img src="images/', f'<img src="/c/sessions/{quote(sid)}/images/')
 
     def _write_plan_html(self, sid, text):
         """plan.md text -> plan.html. Save and the stale check below both build the notes here."""
@@ -70,10 +79,47 @@ class SessionsApi:
         raw = f.read_bytes() if f.is_file() else None   # one read, so the text and its version always match
         text = raw.decode("utf-8").replace("\r\n", "\n") if raw is not None else ""
         return {"text": text, "exists": raw is not None, "version": _version(raw), "words": plans.word_count(text),
-                "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(text) if raw is not None else []}
+                "has_html": (d / "plan.html").exists(), "scenes": plans.scene_titles(text) if raw is not None else [],
+                "can_copy_layout": raw is None and self._previous_plan(sid) is not None}
 
     def preview_plan(self, sid, text):
-        return self._plan_html(sid, text)
+        return self._in_app(sid, self._plan_html(sid, text))
+
+    def add_plan_image(self, sid, data_url):
+        """Save a picture dropped into the plan in the session's images folder. Returns the path to write in the plan."""
+        m = re.match(r"data:image/([\w+.-]+);base64,(.*)$", data_url or "", re.S)
+        ext = "." + {"jpeg": "jpg"}.get(m.group(1), m.group(1)) if m else ""
+        if ext not in IMAGE_TYPES:
+            raise campaign.CampaignError("Pick a PNG, JPG, WebP, AVIF or GIF image.")
+        data = base64.b64decode(m.group(2))
+        folder = self._camp().session_dir(sid) / "images"
+        folder.mkdir(exist_ok=True)
+        name = hashlib.sha1(data).hexdigest()[:12] + ext
+        (folder / name).write_bytes(data)
+        return f"images/{name}"
+
+    def add_lore_image(self, data_url):
+        """Save a picture dropped into a lore page in the campaign's images folder. Returns the address to write in the page."""
+        m = re.match(r"data:image/([\w+.-]+);base64,(.*)$", data_url or "", re.S)
+        ext = "." + {"jpeg": "jpg"}.get(m.group(1), m.group(1)) if m else ""
+        if ext not in IMAGE_TYPES:
+            raise campaign.CampaignError("Pick a PNG, JPG, WebP, AVIF or GIF image.")
+        data = base64.b64decode(m.group(2))
+        folder = self._camp().root / "images"
+        folder.mkdir(exist_ok=True)
+        name = hashlib.sha1(data).hexdigest()[:12] + ext
+        (folder / name).write_bytes(data)
+        return f"/c/images/{name}"
+
+    def _previous_plan(self, sid):
+        """The text of the latest earlier session's plan, or None."""
+        c = self._camp()
+        ids = [x["id"] for x in c.sessions()]
+        for other in reversed(ids[:ids.index(sid)] if sid in ids else []):
+            f = c.session_dir(other) / "plan.md"
+            if f.is_file():
+                return f.read_text(encoding="utf-8")
+        return None
 
     def plan_words(self, text):
         return plans.word_count(text)
@@ -98,8 +144,9 @@ class SessionsApi:
             c.update_session(sid, {"title": meta["title"]})
         return self.plan(sid)
 
-    def start_plan(self, sid):
-        """A starter plan for a session: from its HTML notes if it has some, else a template."""
+    def start_plan(self, sid, starter="classic"):
+        """A starter plan for a session: from its HTML notes if it has some, else the starter asked for
+        (classic, blank, or layout: the last session's scenes and blocks, emptied)."""
         c = self._camp()
         d = c.session_dir(sid)
         s = c.read_session(sid)
@@ -114,8 +161,14 @@ class SessionsApi:
                 return self.plan(sid)
             except ValueError:
                 pass
-        prev = self._previous_recap(sid)
-        text = plans.TEMPLATE.format(title=s["title"], campaign=c.name, previously=prev)
+        last = self._previous_plan(sid) if starter == "layout" else None
+        if last:
+            text = plans.layout_of(last, s["title"])
+        elif starter == "blank":
+            text = plans.BLANK.format(title=s["title"], campaign=c.name)
+        else:
+            recap = self._previous_recap(sid)
+            text = plans.TEMPLATE.format(title=s["title"], campaign=c.name, previously=plans.PREVIOUSLY.format(recap=recap) if recap else "")
         (d / "plan.md").write_text(text, encoding="utf-8")
         return self.plan(sid)
 
@@ -147,6 +200,11 @@ class SessionsApi:
         new_title = title or s["title"]
         new_sid = c.create_session(new_title, (s["number"] + 1) if isinstance(s["number"], int) else None)
         text = plans.carry_over(src.read_text(encoding="utf-8"), set(scene_ids), new_title)
+        for name in set(re.findall(r"\]\(images/([^)\s/]+)\)", text)):          # the scenes' pictures come along
+            pic = src.parent / "images" / name
+            if pic.is_file():
+                (c.session_dir(new_sid) / "images").mkdir(exist_ok=True)
+                shutil.copy2(pic, c.session_dir(new_sid) / "images" / name)
         self.save_plan(new_sid, text)
         return new_sid
 
@@ -169,32 +227,37 @@ class SessionsApi:
         d = c.session_dir(sid)
         text = (d / "plan.md").read_text(encoding="utf-8") if (d / "plan.md").exists() else ""
         live = c.read_live(sid)
-        scenes = plans.scene_titles(text) if text else []
+        titles = plans.scene_titles(text) if text else []
+        scenes = [x for x in titles if not x["always"]]
         if scenes and live.get("current") not in {x["id"] for x in scenes}:
             live["current"] = next((x["id"] for x in scenes if not x["glance"]), scenes[0]["id"])
             c.write_live(sid, live)
         rec = c.read_recording(sid)
         return {"session": c.read_session(sid), "scenes": scenes, "live": live, "recording": bool(rec.get("live")),
-                "has_plan": bool(text), "has_html": (d / "plan.html").exists()}
+                "has_plan": bool(text), "has_html": (d / "plan.html").exists(), "always": len(titles) > len(scenes)}
 
     def live_scene(self, sid, scene_id):
         c = self._camp()
         f = c.session_dir(sid) / "plan.md"
-        return plans.render_scene(f.read_text(encoding="utf-8") if f.exists() else "", scene_id)
+        return self._in_app(sid, plans.render_scene(vault.expand(c, f.read_text(encoding="utf-8"), sid) if f.exists() else "", scene_id))
 
     def live_update(self, sid, patch):
         """patch: {"current": id, "finished": {scene: bool}, "ticks": {scene: [i...]}, "ticked_text": {...}} merged into live.json.
-        Opening a scene only records that you looked at it; a scene counts as played when you mark it finished."""
+        Opening a scene only records that you looked at it; a scene counts as played when you mark it finished.
+        Finished scenes are kept in the order they were played, which is the order recaps tell them in."""
         c = self._camp()
         live = c.read_live(sid)
         if "finished" in patch:
-            fin = set(live.get("finished") or [])
+            fin = list(live.get("finished") or [])
             for scene, on in (patch["finished"] or {}).items():
-                (fin.add if on else fin.discard)(scene)
+                if on and scene not in fin:
+                    fin.append(scene)
+                elif not on and scene in fin:
+                    fin.remove(scene)
             text = (c.session_dir(sid) / "plan.md").read_text(encoding="utf-8") if (c.session_dir(sid) / "plan.md").exists() else ""
-            order = plans.scene_titles(text)
-            live["finished"] = [x["id"] for x in order if x["id"] in fin]
-            live["finished_titles"] = [x["title"] for x in order if x["id"] in fin]
+            titles = {x["id"]: x["title"] for x in plans.scene_titles(text)}
+            live["finished"] = [x for x in fin if x in titles]
+            live["finished_titles"] = [titles[x] for x in live["finished"]]
         if "current" in patch and patch["current"] != live.get("current"):
             visited = live.setdefault("visited", [])
             if patch["current"] not in visited:

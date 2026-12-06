@@ -41,8 +41,7 @@ function repaintAll() {
 
 /** Keep an open notes frame in step when the theme, light or dark, or the CSS theme changes. */
 export function followTheme(frame) {
-  for (const f of frames) if (!f.isConnected) frames.delete(f);
-  frames.add(frame);
+  frames.add(frame);      // frames that have left the page are dropped at the next repaint; one made before it's on the page must stay
   frame.addEventListener("load", () => keepLinksInside(frame));
 }
 

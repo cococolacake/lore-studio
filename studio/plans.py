@@ -38,10 +38,16 @@ expandable menus. Colours and fonts follow Lore Studio's theme.
     :::pc Scarlett                            (a card per character; "~ Theme: ..." for its subtitle)
     :::act The Archive | Keeper Anvaya       (an expandable menu entry)
     :::stat Goblin Boss | Small humanoid · AC 17 · HP 21   (a stat block: name, then the summary line)
+    :::columns                                (blocks side by side: one :::col Title ... ::: per column)
+    ![A caption](images/map.png)              (a picture, on a line of its own)
+    :::cue Enter the inn                      (one click in live mode: "scene: The Inn", "play: Tavern Night", "stop all"...)
+    :::card John Doe | NPC                    (a card: "Key: value" lines, then "- item | price | left" rows, then notes)
 
 Heading options in {braces}: #id, .branch / .divine / .free (colour of the tag), tag="...", short="..." (index chip).
+A scene marked {always} isn't a scene to play: live mode keeps it on screen beside whichever scene is open.
 """
 import html as htmllib
+import json
 import re
 from html.parser import HTMLParser
 
@@ -50,47 +56,57 @@ from . import frontmatter
 E = htmllib.escape
 
 
+# The blocks start empty: the editor shows a hint in each until you type.
 TEMPLATE = """---
 title: {title}
 eyebrow: {campaign}
-lede: One line on what this session is about.
 ---
 
-## Session at a glance {{glance}}
-- Opening scene | 15 min
-- branch: A choice the party might make | 20 min
-- free: Free time | flex
-
-:::cast
-**Who's here** NPCs the party may meet.
-:::
-
-## Previously {{tag="Recap"}}
-:::read Read aloud · Previously
-{previously}
-:::
-
-## Opening Scene
+{previously}## Opening
 :::read
-Set the scene in a few lines.
-Someone: "A first line of dialogue."
 :::
 
-What the party can learn or do here.
-
-- **A beat.** What happens.
-  > A line the NPC might say.
+## A Scene
+:::read
+:::
 
 :::note
-**Secret.** Something the players don't know yet.
 :::
+
+## Fight
+:::stat
+:::
+
+## Shop
+| Item | Price | Notes |
+|---|---|---|
+|  |  |  |
+
+## Cliffhanger
+:::read
+:::
+"""
+
+PREVIOUSLY = """## Previously {{tag="Recap"}}
+:::read Read aloud · Previously
+{recap}
+:::
+
+"""
+
+BLANK = """---
+title: {title}
+eyebrow: {campaign}
+---
+
+## Opening
 """
 
 
 # ---- inline Markdown ------------------------------------------------------------
 
 FL_KIND = {"actor": "actor", "monster": "actor", "table": "table", "scene": "scene", "sound": "sound", "playlist": "sound",
-           "handout": "handout"}
+           "handout": "handout", "encounter": "actor"}
 FL_ICON = {"actor": "&#9876;&#xFE0E; ", "table": "&#9856;&#xFE0E; ", "scene": "&#9873;&#xFE0E; ", "sound": "&#9835; ", "handout": "&#9993;&#xFE0E; "}
 
 
@@ -104,8 +120,8 @@ def inline(s):
     s = re.sub(r"`([^`]+)`", lambda m: keep(f"<code>{E(m.group(1))}</code>"), s)
     s = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", lambda m: keep(f'<span class="wl">{E((m.group(2) or m.group(1)).strip())}</span>'), s)
     # Foundry links: {actor:Goblin}, {table:Wild Magic}, {scene:The Cellar}, {sound:Tavern}, {handout:Wanted poster}
-    s = re.sub(r"\{(actor|monster|table|scene|sound|playlist|handout):\s*([^{}]+?)\s*\}",
-               lambda m: keep(f'<span class="fl fl-{FL_KIND[m.group(1)]}" data-fl="{FL_KIND[m.group(1)]}" data-name="{E(m.group(2))}">'
+    s = re.sub(r"\{(actor|monster|table|scene|sound|playlist|handout|encounter):\s*([^{}]+?)\s*\}",
+               lambda m: keep(f'<span class="fl fl-{FL_KIND[m.group(1)]}" data-fl="{"encounter" if m.group(1) == "encounter" else FL_KIND[m.group(1)]}" data-name="{E(m.group(2))}">'
                               f'{FL_ICON[FL_KIND[m.group(1)]]}{E(m.group(2))}</span>'), s)
     s = re.sub(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", lambda m: keep(f'<a href="{E(m.group(2))}">{inline(m.group(1))}</a>'), s)
     s = E(s, quote=False)
@@ -259,6 +275,15 @@ def blocks(src):
                 out.append(f'<div class="stat"><span class="nm">{inline(name.strip())}</span>'
                            f'{f"<span class=ln>{inline(line.strip())}</span>" if line.strip() else ""}'
                            f'{blocks_plain(chr(10).join(body))}</div>')
+            elif kind == "columns":
+                flush_gm()
+                out.append(_columns(body))
+            elif kind == "card":
+                flush_gm()
+                out.append(_card(arg, body))
+            elif kind == "cue":
+                flush_gm()
+                out.append(_cue(arg, body))
             elif kind == "cast":
                 flush_gm()
                 items = []
@@ -287,14 +312,97 @@ def blocks(src):
     return "".join(out)
 
 
+IMAGE = re.compile(r"^!\[([^\]]*)\]\(((?:images/|/c/|https?://)[^)\s]+)\)$")
+
+
+CUE_SAYS = {"scene": "Go to", "play": "Play", "stop": "Stop", "roll": "Roll", "place": "Place"}
+
+
+def _cue(title, body):
+    """A Foundry cue: several things done in Foundry with one click in live mode. In saved notes it's a line saying what it does."""
+    acts = []
+    for ln in body:
+        if re.match(r"^\s*stop all\s*$", ln, re.I):
+            acts.append({"do": "stopall"})
+            continue
+        m = re.match(r"^\s*(scene|play|stop|roll|place)\s*:\s*(.*?)(?:\s+#(\S+))?\s*$", ln, re.I)
+        if not m or not m.group(2):
+            continue
+        act = {"do": m.group(1).lower(), "name": m.group(2), "id": m.group(3) or ""}
+        count = re.match(r"^(.*\S)\s+x(\d+)$", act["name"]) if act["do"] == "place" else None      # only tokens come in numbers
+        if count:
+            act.update(name=count.group(1), count=max(1, int(count.group(2))))
+        acts.append(act)
+    says = " · ".join("Stop all sound" if a["do"] == "stopall" else f'{CUE_SAYS[a["do"]]} {a["name"]}' + (f' ×{a["count"]}' if a.get("count", 1) > 1 else "")
+                      for a in acts)
+    if not acts:
+        return ""                       # a cue with no steps yet has nothing to click
+    return (f'<div class="cue" data-cue="{E(json.dumps(acts))}"><span class="nm">&#9654;&#xFE0E; {inline(title) or "Cue"}</span>'
+            f'<span class="ln">{E(says)}</span></div>')
+
+
+def _card(arg, body):
+    """A card for someone or something from the GM vault: name | what it is | its vault page (for live mode)."""
+    name, sub, ref = ([x.strip() for x in arg.split("|")] + ["", ""])[:3]
+    facts, rows, rest, top = [], [], [], True
+    for ln in body:
+        if top and not ln.strip():
+            top = False                 # facts and stock come first; after a blank line it's all notes
+            continue
+        m = re.match(r"^([A-Z][\w ]{0,20}):\s+(.+)$", ln) if top else None
+        row = re.match(r"^\s*[-*]\s+(.+)$", ln) if top else None
+        if m:
+            facts.append(f'<dt>{E(m.group(1))}</dt><dd{" class=secret" if m.group(1).lower() == "secret" else ""}>{inline(m.group(2))}</dd>')
+        elif row:
+            item, price, left = ([x.strip() for x in row.group(1).split("|")] + ["", ""])[:3]
+            rows.append(f'<li data-item="{E(item)}"{" class=out" if left == "0" else ""}><span>{inline(item)}</span><span class="t">{inline(price)}</span>'
+                        f'<span class="t">{"sold out" if left == "0" else E(left) + " left" if left else ""}</span></li>')
+        else:
+            top = False
+            rest.append(ln)
+    where = f' data-vault="{E(ref)}"' if ref else ""
+    return (f'<div class="vcard"{where}><span class="nm">{inline(name)}</span>'
+            f'{f"<span class=ln>{inline(sub)}</span>" if sub else ""}{f"<dl>{chr(10).join(facts)}</dl>" if facts else ""}'
+            f'{f"<ul class=stock>{chr(10).join(rows)}</ul>" if rows else ""}{blocks_plain(chr(10).join(rest))}</div>')
+
+
+def _columns(body):
+    """:::columns -> blocks side by side. Each :::col (with an optional title) is a column; loose lines between them are one too."""
+    cols, loose, i = [], [], 0
+
+    def flush_loose():
+        if any(x.strip() for x in loose):
+            cols.append(("", list(loose)))
+        loose.clear()
+    while i < len(body):
+        m = re.match(r"^:::\s*col\b\s*(.*)$", body[i])
+        j = _fence_end(body, i) if re.match(r"^:::\s*\w", body[i]) else i
+        if m:
+            flush_loose()
+            cols.append((m.group(1).strip(), body[i + 1:j]))
+        else:
+            loose.extend(body[i:j + 1])
+        i = j + 1
+    flush_loose()
+    cols = [(t, b) for t, b in cols if t or any(x.strip() for x in b)]       # a column with nothing in it yet takes no room
+    return '<div class="cols">' + "".join(
+        f'<div class="col">{f"<h3 class=col-title>{inline(t)}</h3>" if t else ""}{blocks(chr(10).join(b))}</div>' for t, b in cols) + "</div>"
+
+
 def blocks_plain(src):
-    """Plain Markdown: ### headings, paragraphs, lists, tables."""
+    """Plain Markdown: ### headings, paragraphs, lists, tables, pictures."""
     lines = src.replace("\r\n", "\n").split("\n")
     out, i = [], 0
     while i < len(lines):
         ln = lines[i]
         s = ln.strip()
         if not s:
+            i += 1
+            continue
+        m = IMAGE.match(s)
+        if m:
+            out.append(f'<figure class="img"><img src="{E(m.group(2))}" alt="{E(m.group(1))}">'
+                       f'{f"<figcaption>{inline(m.group(1))}</figcaption>" if m.group(1) else ""}</figure>')
             i += 1
             continue
         m = re.match(r"^(#{3,6})\s+(.*)$", s)
@@ -314,7 +422,7 @@ def blocks_plain(src):
             out.append(_table(rows))
             continue
         para = []
-        while i < len(lines) and lines[i].strip() and not re.match(r"^(#{3,6}\s|\s*([-*+]|\d+[.)])\s)", lines[i]):
+        while i < len(lines) and lines[i].strip() and not re.match(r"^(#{3,6}\s|\s*([-*+]|\d+[.)])\s)", lines[i]) and not IMAGE.match(lines[i].strip()):
             para.append(lines[i].strip())
             i += 1
         out.append(f"<p>{inline(' '.join(para))}</p>")
@@ -344,7 +452,9 @@ def parse(text):
         if a.get("intro"):
             sc.update({"id": "intro", "tag": "", "short": "", "kind": ""})
             continue
-        if a.get("glance"):
+        if a.get("always"):
+            sc.update({"id": "always", "tag": a.get("tag") or "Always up", "short": a.get("short") or "Always up", "kind": a.get("kind", "")})
+        elif a.get("glance"):
             sc.update({"id": a.get("id") or "glance", "tag": a.get("tag") or "Prep", "short": a.get("short") or "At a glance", "kind": a.get("kind", "")})
         elif a.get("tag"):
             m = re.match(r"^s(\d+)$", a.get("id") or "")
@@ -389,7 +499,7 @@ def _attrs(s):
 def _glance_body(body):
     """In the at-a-glance scene, list items with '| time' become the timed flow; everything else renders as usual."""
     out, chunk, flow = [], [], []
-    rx = re.compile(r"^\s*[-*]\s+(?:(branch|free):\s*)?(.+?)\s*\|\s*(.+?)\s*$")
+    rx = re.compile(r"^\s*[-*]\s+(?:(branch|free):\s*)?(.+?)\s*\|\s*(.*?)\s*$")
 
     def flush_chunk():
         if chunk:
@@ -431,6 +541,8 @@ NOTES_IN_APP = (
     "html[data-notes][data-theme]{--fg:var(--text);--muted:var(--text-2);--display:var(--font-display);"
     "--gold:var(--warn);--gold-wash:var(--warn-soft);--ember:var(--bad);--ember-wash:var(--bad-soft);--free:var(--good)}"
     "html[data-notes] body{font-family:var(--font)}"
+    # the notes fill the frame they're shown in; saved notes keep a width that reads well in a browser tab
+    "html[data-notes] .wrap{max-width:none}html[data-notes] .wrap.split{grid-template-columns:minmax(0,1fr) minmax(280px,24%)}"
     # a CSS theme may paint the app's page background; the notes already sit on one
     "html[data-notes] body.live{background:transparent}"
     "html[data-notes][data-style] body::before{content:none}"
@@ -461,7 +573,10 @@ def css(accent=ACCENT["accent"], accent_text=ACCENT["accent_text"], accent_soft=
 @media (prefers-color-scheme:dark){{:root:not([data-theme=light]){{{vars_for('dark', True)}color-scheme:dark}}}}
 *{{box-sizing:border-box}}
 body{{margin:0;background:var(--bg);color:var(--fg);font:16.5px/1.62 var(--font);padding:0 max(16px,env(safe-area-inset-left)) 64px}}
-.wrap{{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:40px}}
+.wrap{{max-width:780px;margin:0 auto}}.main{{display:flex;flex-direction:column;gap:40px;min-width:0}}
+.wrap.split{{max-width:1140px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}}
+aside.always{{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;margin-top:44px;display:flex;flex-direction:column;gap:16px;padding:1px}}
+@media (max-width:900px){{.wrap.split{{grid-template-columns:1fr}}aside.always{{position:static;max-height:none;margin-top:0}}}}
 header.top{{padding-top:44px;display:flex;flex-direction:column;gap:10px}}
 .eyebrow,.tag{{font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}}
 h1,h2,h3{{font-family:var(--display);font-weight:600;line-height:1.2;margin:0;letter-spacing:-.015em;text-wrap:balance}}
@@ -515,6 +630,18 @@ details.act>summary .nm{{font-family:var(--display);font-weight:600;font-size:18
 details.act>summary .ds{{font-size:14.5px;color:var(--muted)}}
 details.act[open]>summary{{border-bottom:1px solid var(--line)}}
 details.act .body{{padding:14px 16px 18px;display:flex;flex-direction:column;gap:14px}}
+.cols{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:start}}
+.col{{display:flex;flex-direction:column;gap:16px;min-width:0}}
+.col-title{{margin:0;font-size:12px;font-family:var(--font);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}}
+.vcard{{border-radius:14px;background:var(--bg);padding:12px 16px;display:flex;flex-direction:column;gap:8px;font-size:15px}}
+.vcard .nm{{font-family:var(--display);font-weight:600;font-size:18px;color:var(--accent-text)}}.vcard .ln{{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:-6px}}
+.vcard dl{{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}}.vcard dt{{color:var(--muted);font-size:13px;padding-top:2px}}.vcard dd{{margin:0}}.vcard dd.secret{{color:var(--ember)}}
+.stock{{list-style:none;margin:0;padding:0}}.stock li{{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--line)}}
+.stock .t{{font-size:13px;color:var(--muted);white-space:nowrap}}.stock li.out>span:first-child{{text-decoration:line-through;color:var(--muted)}}
+.cue{{display:flex;flex-direction:column;gap:2px;align-self:flex-start;border-radius:14px;padding:10px 16px;background:var(--accent-soft);max-width:100%}}
+.cue .nm{{font-weight:650;color:var(--accent-text)}}.cue .ln{{font-size:13px;color:var(--muted)}}
+figure.img{{margin:0;display:flex;flex-direction:column;gap:6px}}figure.img img{{max-width:100%;border-radius:14px;display:block}}
+figure.img figcaption{{font-size:13px;color:var(--muted)}}
 .kv{{font-size:13px;color:var(--muted);letter-spacing:.03em;font-style:normal}}
 .divider{{text-align:center;color:var(--muted);letter-spacing:.6em;font-size:14px}}
 .wl{{border-bottom:1px dashed currentColor}}
@@ -522,10 +649,15 @@ details.act .body{{padding:14px 16px 18px;display:flex;flex-direction:column;gap
 .fl.fl-actor{{background:color-mix(in srgb,#E5626A 16%,transparent);color:#B5384A}}.fl.fl-table{{background:color-mix(in srgb,#F0A04B 18%,transparent);color:#A0601B}}.fl.fl-sound{{background:color-mix(in srgb,#3FA9A3 16%,transparent);color:#1E7A75}}.fl.fl-handout{{background:color-mix(in srgb,#4A90E2 16%,transparent);color:#2F6DB5}}
 .live .fl{{cursor:pointer}}.live .fl:hover{{filter:brightness(.95);box-shadow:0 0 0 1.5px currentColor}}
 code{{font-size:.9em;background:var(--bg);padding:1px 5px;border-radius:5px}}
-@media print{{nav.index{{position:static}}section.scene{{box-shadow:none;border:1px solid #ddd;break-inside:avoid-page}}}}
+@media print{{.wrap.split{{display:block}}aside.always{{position:static;max-height:none}}nav.index{{position:static}}section.scene{{box-shadow:none;border:1px solid #ddd;break-inside:avoid-page}}}}
 @media (prefers-reduced-motion:no-preference){{html{{scroll-behavior:smooth}}}}
 {NOTES_IN_APP}"""
 
+
+
+def _tag(sc, kind):
+    """The small label above a scene's title, left out when it would only say the title again (an Always up scene left unnamed)."""
+    return "" if sc["tag"].strip().lower() == sc["title"].strip().lower() else f'<span class="tag{kind}">{E(sc["tag"])}</span>'
 
 
 def _scene_body(sc):
@@ -539,21 +671,24 @@ def render(text, campaign_name="", number=None):
     full_title = f"Session {number}: {title}" if number is not None and number != "" else title
     eyebrow = meta.get("eyebrow") or campaign_name
     lede = meta.get("lede") or ""
-    nav = "".join(f'<a href="#{E(sc["id"])}">{E(sc["short"])}</a>' for sc in scenes if not sc["attrs"].get("intro"))
-    secs = []
+    nav = "".join(f'<a href="#{E(sc["id"])}">{E(sc["short"])}</a>' for sc in scenes if not sc["attrs"].get("intro") and not sc["attrs"].get("always"))
+    secs, side = [], []
     for sc in scenes:
         if sc["attrs"].get("intro"):
             secs.append(f'<section class="scene" id="intro">{blocks(sc["body"])}</section>')
             continue
         body = _scene_body(sc)
         kind = f' {E(sc["kind"])}' if sc.get("kind") else ""
-        secs.append(f'<section class="scene" id="{E(sc["id"])}"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
-                    f'<h2>{inline(sc["title"])}</h2></div>{body}</section>')
+        (side if sc["attrs"].get("always") else secs).append(
+            f'<section class="scene" id="{E(sc["id"])}"><div class="scene-head">{_tag(sc, kind)}'
+            f'<h2>{inline(sc["title"])}</h2></div>{body}</section>')
+    # the Always up scene sits beside the others and stays put while they scroll, as it does in live mode
+    always = f'<aside class="always">{"".join(side)}</aside>' if side else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>{E(full_title)}</title><style>{css()}</style></head><body>"
-            f'<div class="wrap"><header class="top">{f"<span class=eyebrow>{E(eyebrow)}</span>" if eyebrow else ""}<h1>{E(full_title)}</h1>'
+            f'<div class="{"wrap split" if side else "wrap"}"><div class="main"><header class="top">{f"<span class=eyebrow>{E(eyebrow)}</span>" if eyebrow else ""}<h1>{E(full_title)}</h1>'
             f'{f"<p class=lede>{inline(lede)}</p>" if lede else ""}</header>'
-            f'{f"<nav class=index aria-label=Scenes>{nav}</nav>" if nav else ""}{"".join(secs)}</div></body></html>')
+            f'{f"<nav class=index aria-label=Scenes>{nav}</nav>" if nav else ""}{"".join(secs)}</div>{always}</div></body></html>')
 
 
 def render_scene(text, scene_id):
@@ -574,8 +709,20 @@ def render_scene(text, scene_id):
             ".gm li.done>.tickbox{background:var(--accent);box-shadow:none}"
             ".gm li.done>.tickbox::after{content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}"
             ".gm li.done{color:var(--muted)}.gm li.done>:not(.tickbox):not(ul):not(ol){text-decoration:line-through;text-decoration-color:var(--accent)}"
+            ".cue{cursor:pointer;box-shadow:0 0 0 1px var(--accent)}.cue:hover{filter:brightness(.96)}.cue:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+            ".cue.off{cursor:not-allowed;filter:grayscale(1);opacity:.55;box-shadow:0 0 0 1px var(--line)}.cue.busy{opacity:.6}"
+            ".vcard[data-vault] .nm{cursor:pointer}.vcard[data-vault] .nm:hover{text-decoration:underline}"
+            ".stock li{grid-template-columns:1fr auto auto auto auto}.sellbtn+.sellbtn{background:none;box-shadow:inset 0 0 0 1px var(--line)}.vcard>.sellbtn{align-self:flex-start;padding:2px 8px}.sellbtn{all:unset;box-sizing:border-box;padding:0 8px;border-radius:6px;font-size:12px;font-weight:700;"
+            "color:var(--accent-text);background:var(--accent-soft);cursor:pointer}.sellbtn:hover{box-shadow:0 0 0 1.5px currentColor}.sellbtn:focus-visible{box-shadow:0 0 0 2px var(--accent)}"
+            ".cols{display:flex;flex-wrap:wrap}.col{flex:1 1 200px;position:relative}.col-title{padding-right:28px}"
+            ".colbtn{all:unset;box-sizing:border-box;position:absolute;top:-4px;right:0;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;"
+            "color:var(--muted);font-weight:700;cursor:pointer}.colbtn:hover{background:var(--accent-soft);color:var(--accent-text)}"
+            ".colbtn:focus-visible{box-shadow:0 0 0 2px var(--accent)}"
+            ".col.shut{flex:0 0 32px;min-height:120px;border-radius:8px;background:var(--bg);align-items:center}.col.shut>:not(.colbtn){display:none}"
+            ".col.shut>.colbtn{position:static;margin-top:4px}"
+            ".col.shut::after{content:attr(data-name);writing-mode:vertical-rl;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}"
             "</style></head><body>"
-            f'<div class="wrap"><section class="scene"><div class="scene-head"><span class="tag{kind}">{E(sc["tag"])}</span>'
+            f'<div class="wrap"><section class="scene"><div class="scene-head">{_tag(sc, kind)}'
             f'<h2>{inline(sc["title"])}</h2></div>{body}</section></div></body></html>').replace("<body>", '<body class="live">', 1)
 
 
@@ -602,8 +749,40 @@ def word_count(text):
 
 def scene_titles(text):
     _, scenes = parse(text)
-    return [{"id": s["id"], "title": s["title"], "tag": s["tag"], "glance": bool(s["attrs"].get("glance"))}
+    return [{"id": s["id"], "title": s["title"], "tag": s["tag"], "glance": bool(s["attrs"].get("glance")),
+             "always": bool(s["attrs"].get("always"))}
             for s in scenes if not s["attrs"].get("intro")]
+
+
+def _heading(s):
+    a = s["attrs"]
+    attr = " ".join(x for x in [
+        "glance" if a.get("glance") else "", "always" if a.get("always") else "", f'.{a["kind"]}' if a.get("kind") else "",
+        f'tag="{a["tag"]}"' if a.get("tag") else "", f'short="{a["short"]}"' if a.get("short") else "",
+    ] if x)
+    return f"## {s['title']}" + (f" {{{attr}}}" if attr else "")
+
+
+KEEPS_LABEL = ("read", "divine", "lines", "col", "columns", "vault")
+
+
+def layout_of(text, new_title=""):
+    """A new plan with another plan's shape: the same scenes and blocks, emptied, ready to fill in."""
+    meta, scenes = parse(text)
+    out_meta = {"title": new_title or meta.get("title") or ""}
+    if meta.get("eyebrow"):
+        out_meta["eyebrow"] = meta["eyebrow"]
+    parts = []
+    for s in scenes:
+        if s["attrs"].get("intro"):
+            continue
+        fences = []
+        for ln in s["body"].split("\n"):
+            m = re.match(r"^:::\s*(\w*)", ln)
+            if m:
+                fences.append(ln.rstrip() if not m.group(1) or m.group(1).lower() in KEEPS_LABEL else f":::{m.group(1)}")
+        parts.append("\n".join([_heading(s), *fences]))
+    return frontmatter.dump(out_meta, "\n\n".join(parts) + "\n")
 
 
 def carry_over(text, keep_ids, new_title=""):
@@ -617,14 +796,7 @@ def carry_over(text, keep_ids, new_title=""):
         out_meta["lede"] = meta["lede"]
     if first:
         out_meta["first_scene"] = first
-    parts = []
-    for s in keep:
-        a = s["attrs"]
-        attr = " ".join(x for x in [
-            "glance" if a.get("glance") else "", f'.{a["kind"]}' if a.get("kind") else "",
-            f'tag="{a["tag"]}"' if a.get("tag") else "", f'short="{a["short"]}"' if a.get("short") else "",
-        ] if x)
-        parts.append(f"## {s['title']}" + (f" {{{attr}}}" if attr else "") + "\n" + s["body"])
+    parts = [_heading(s) + "\n" + s["body"] for s in keep]
     return frontmatter.dump(out_meta, "\n\n".join(parts) + "\n")
 
 

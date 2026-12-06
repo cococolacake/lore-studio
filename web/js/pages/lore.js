@@ -9,6 +9,8 @@ import { boardsCard } from "./boards.js";
 import { seg } from "../components.js";
 import { render } from "../markdown.js";
 import { REL, relInfo } from "../relations.js";
+import { vaultForm, VAULT_KINDS, VAULT_FIELDS } from "../vault.js";
+import { blockEditor } from "../blockeditor.js";
 import { isRecipePage, pageTiers, recipeCards, recipeForm, recipeMarkdown, sendRecipes } from "../fabricate.js";
 
 export default {
@@ -145,6 +147,15 @@ async function pageView(ctx, root, id, params) {
       back.sessions.length ? h("div.link-list", back.sessions.map((s) => h("button.linkrow", { onclick: () => ctx.go("sessions", { id: s.id }) }, icon("scroll"), h("span", `${s.number}. ${s.title}`)))) : null)
       : h("p.small.faint", { style: { margin: 0 } }, "Nothing links here yet."));
   const relCard = relationsCard(ctx, id, page.relations || { out: [], in: [] }, playerView);
+  const inVault = id.startsWith("GM Vault/");
+  const vaultCard = playerView || !inVault ? null : await vaultPanel(ctx, id, meta);
+  // the GM's side of this page: a tab beside the page itself
+  const vaultList = playerView || inVault ? [] : await api.vault_for(id).catch(() => []);
+  const onVault = !playerView && !inVault && params.tab === "vault";
+  const tabs = playerView || inVault ? null : seg([["page", "Page", "book"], ["vault", vaultList.length ? `GM vault (${vaultList.length})` : "GM vault", "lock"]],
+    onVault ? "vault" : "page", (v) => ctx.go("lore", v === "vault" ? { id, tab: "vault" } : { id }));
+  // in the header with the page's other buttons, so the page starts level with the cards beside it
+  if (tabs) head.querySelector(".page-actions").prepend(tabs);
   const onMaps = await api.pins_for_page(id).catch(() => []);
   const mapCard = onMaps.length ? card({ title: "On the map" }, h("div.link-list", onMaps.filter((x) => !(playerView && x.gm)).map((x) =>
     h("button.linkrow", { onclick: () => ctx.go("maps", { id: x.map, pin: x.pin || undefined }) }, icon("map"), h("span", x.pin ? x.name : `${x.name} (this page's map)`))))) : null;
@@ -161,8 +172,45 @@ async function pageView(ctx, root, id, params) {
         try { await api.delete_page(id); ctx.links = null; ctx.go("lore", { id: page.crumbs.length ? page.crumbs[page.crumbs.length - 1].id : "index" }); } catch (e) { toastError(e); }
       } }) : null)));
 
-  root.append(head, h("div.lore-grid", h("article.card.article", playerView ? h("div.notice.small", icon("eye"), h("div", "Player view: GM-only blocks are hidden.")) : null, article),
-    h("aside.stack", mapCard, clockBox, relCard, linked, kids, boardBox, details)));
+  root.append(head, h("div.lore-grid", h("div.stack.sm", onVault ? vaultTab(ctx, id, meta, vaultList, names)
+    : h("article.card.article", playerView ? h("div.notice.small", icon("eye"), h("div", "Player view: GM-only blocks are hidden.")) : null, article)),
+    h("aside.stack", vaultCard, mapCard, clockBox, relCard, linked, kids, boardBox, details)));
+}
+
+const vaultFacts = (e) => {
+  const rows = VAULT_FIELDS[e.kind].filter(([k]) => e.fields[k]).map(([k, label]) => [h("dt", label), h("dd", { class: k === "secret" ? "secret" : "" }, k === "owner" ? e.owner_title : e.fields[k])]);
+  return [rows.length ? h("dl.npc-fields", rows) : null,
+    e.kind === "shop" && e.stock.length ? h("div.small.faint", e.stock.map((s) => `${s.name}${s.qty == null ? "" : ` (${s.qty})`}`).join(", ")) : null];
+};
+
+/** GM only, on a vault entry's own page: what it holds, its lore page, and the sessions that use it. */
+async function vaultPanel(ctx, id, meta) {
+  const e = meta.vault ? await api.vault_entry(id).catch(() => null) : null;
+  if (!e) return null;
+  const uses = await api.vault_uses(id).catch(() => []);
+  return card({ title: `${VAULT_KINDS[e.kind][0]} in the vault`,
+    actions: btn("", { icon: "edit", size: "sm", kind: "ghost", title: "Edit in the vault", onclick: async () => { if (await vaultForm(e)) { ctx.links = null; ctx.go("lore", { id }); } } }) },
+  h("div.stack.sm", vaultFacts(e),
+    e.about ? h("button.linkrow", { onclick: () => ctx.go("lore", { id: e.about, tab: "vault" }) }, icon("book"), h("span", `Lore page: ${e.about_title}`)) : null,
+    uses.length ? h("div.link-list", uses.map((u) => h("button.linkrow", { onclick: () => ctx.go("sessions", { id: u.id, tab: "notes" }) }, icon("scroll"), h("span", `In the plan for ${u.label}`)))) : null));
+}
+
+/** The GM vault tab of a lore page: everything in the vault about this page, and buttons to add more. Players never see any of it. */
+function vaultTab(ctx, id, meta, list, names) {
+  const again = () => { ctx.links = null; ctx.go("lore", { id, tab: "vault" }); };
+  const isPerson = asList(meta.tags).some((t) => ["npc", "character", "villain"].includes(String(t).toLowerCase()));
+  const adds = (isPerson ? ["npc", "blank", "item", "shop", "place", "faction"] : ["blank", "place", "faction", "npc", "item", "shop"]).map((k, i) => btn(k === "blank" ? "Note" : VAULT_KINDS[k][0], { icon: "plus", size: "sm", kind: i ? "ghost" : "primary",
+    onclick: async () => { if (await vaultForm({ kind: k, title: k === "item" || k === "shop" ? "" : meta.title, about: id, about_title: meta.title })) again(); } }));
+  return h("div.stack.sm",
+    list.map((e) => card({ title: h("span", e.title, h("span.chip.sm", { style: { marginLeft: "var(--s2)" } }, VAULT_KINDS[e.kind][0])),
+      actions: h("div.row.nowrap", btn("Open", { size: "sm", kind: "ghost", onclick: () => ctx.go("lore", { id: e.id }) }),
+        btn("Edit", { icon: "edit", size: "sm", onclick: async () => { if (await vaultForm(e)) again(); } })) },
+    h("div.stack.sm", vaultFacts(e), e.notes ? h("div.article", render(e.notes, { autoLink: true, linkNames: names, selfId: e.id })) : null,
+      Object.values(e.fields).some(Boolean) || e.notes || e.stock?.length ? null : h("p.small.faint", { style: { margin: 0 } }, "Nothing filled in yet.")))),
+    card(null, h("div.stack.sm",
+      h("p.small.muted", { style: { margin: 0 } }, list.length ? "Add something else about this page:" : `Nothing about ${meta.title} in your GM vault yet. Add your side of it: what they look and sound like, what they want, what they're hiding.`),
+      h("div.row", adds),
+      h("p.tiny.faint", { style: { margin: 0 } }, "Only you see the vault. Nothing here is written on the page or shown to players."))));
 }
 
 /** Who this page is tied to and how: its own relationships (editable here) and other pages' that point at it. */
@@ -241,11 +289,16 @@ async function editor(ctx, root, page) {
   const refresh = () => clear(preview, kind === "recipes" ? recipeCards(render(recipeMarkdown(ta.value), { selfId: page.id })) : render(ta.value, { selfId: page.id }));
   const kindHelp = h("div.help", "Start each recipe with ## and its name, then Makes:, Needs:, Tools: and Check: lines.");
   let t = null;
-  ta.addEventListener("input", () => { dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); suggest(); });
+  ta.addEventListener("input", () => { dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); suggest(ta); });
   refresh();
 
+  // lore pages edit as blocks by default, with the Markdown a click away; either way the Markdown box holds the saved text
+  const blocks = blockEditor({ text: page.body, page: true, addImage: (d) => api.add_lore_image(d), onType: (el) => suggest(el), onKey: (e) => popKey(e),
+    onChange: (md) => { ta.value = md; dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); } });
+  blocks.el.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
+  ctx.onLeave(() => blocks.destroy());
   // recipe pages edit in a form by default; the Markdown box stays the saved text, rewritten after each form edit
-  let mode = kind === "recipes" ? "form" : "markdown";
+  let mode = kind === "recipes" ? "form" : store.get("loreView", "blocks");
   const formHost = h("div");
   const mdBox = h("div");
   const modeHost = h("div.field");
@@ -268,11 +321,15 @@ async function editor(ctx, root, page) {
     const form = kind === "recipes" && mode === "form";
     if (form) await showForm();
     if (turn !== drawn) return;      // Kind of page or Edit as changed while the form was loading
+    const asBlocks = kind !== "recipes" && mode === "blocks";
+    if (asBlocks && blocks.getText().trim() !== ta.value.trim()) blocks.setText(ta.value);
     formHost.style.display = form ? "" : "none";
-    mdBox.style.display = form ? "none" : "";
+    blocks.el.hidden = !asBlocks;
+    mdBox.style.display = form || asBlocks ? "none" : "";
     kindHelp.hidden = !(kind === "recipes" && !form);
-    clear(modeHost, kind === "recipes" ? [h("label", "Edit as"),
-      seg([["form", "Form", "list"], ["markdown", "Markdown", "file"]], mode, async (v) => { await pending.catch(() => {}); mode = v; layout(); })] : null);
+    clear(modeHost, h("label", "Edit as"), kind === "recipes"
+      ? seg([["form", "Form", "list"], ["markdown", "Markdown", "file"]], mode, async (v) => { await pending.catch(() => {}); mode = v; layout(); })
+      : seg([["blocks", "Blocks", "layers"], ["markdown", "Markdown", "file"]], mode, (v) => { store.set("loreView", mode = v); layout(); }));
   };
 
   const save = async () => {
@@ -293,25 +350,30 @@ async function editor(ctx, root, page) {
   };
   ta.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
-    if (pop && !pop.classList.contains("hidden")) {
-      const items = [...pop.querySelectorAll("button")];
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items.forEach((b, i) => b.classList.toggle("on", i === sel));
-      } else if (e.key === "Enter" || e.key === "Tab") {
-        if (items[sel]) { e.preventDefault(); items[sel].click(); }
-      } else if (e.key === "Escape") pop.classList.add("hidden");
-    }
+    popKey(e);
   });
+  /** Keys for the [[ suggestions while they're showing. True when the key was theirs. */
+  function popKey(e) {
+    if (pop.classList.contains("hidden")) return false;
+    const items = [...pop.querySelectorAll("button")];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle("on", i === sel));
+    } else if ((e.key === "Enter" || e.key === "Tab") && items[sel]) {
+      e.preventDefault();
+      items[sel].dispatchEvent(new MouseEvent("mousedown", { cancelable: true }));
+    } else if (e.key === "Escape") { e.stopPropagation(); pop.classList.add("hidden"); } else return false;
+    return true;
+  }
   window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); } });
   ctx.guard(() => dirty);
 
   // [[ autocomplete
   const pop = h("div.wl-pop.hidden");
   let sel = 0;
-  function suggest() {
-    const before = ta.value.slice(0, ta.selectionStart);
+  function suggest(el) {
+    const before = el.value.slice(0, el.selectionStart);
     const m = before.match(/\[\[([^\]\n|]*)$/);
     if (!m) return pop.classList.add("hidden");
     const q = m[1].toLowerCase();
@@ -320,15 +382,18 @@ async function editor(ctx, root, page) {
     sel = 0;
     clear(pop, hits.map((p, i) => h("button", { type: "button", class: i === 0 ? "on" : "", onmousedown: (e) => {
       e.preventDefault();
-      const start = ta.selectionStart - m[1].length;
-      const after = ta.value.slice(ta.selectionStart).replace(/^[^\]\n]*\]\]/, "");
-      ta.value = ta.value.slice(0, start) + p.title + "]]" + after;
-      ta.selectionStart = ta.selectionEnd = start + p.title.length + 2;
+      const start = el.selectionStart - m[1].length;
+      const after = el.value.slice(el.selectionStart).replace(/^[^\]\n]*\]\]/, "");
+      el.value = el.value.slice(0, start) + p.title + "]]" + after;
+      el.selectionStart = el.selectionEnd = start + p.title.length + 2;
       pop.classList.add("hidden");
-      dirty = true;
-      refresh();
-      ta.focus();
+      el.focus();
+      el.dispatchEvent(new Event("input"));
     } }, icon("book"), p.title)));
+    // under a block, the list sits below the box being typed in; the Markdown box keeps it in its corner
+    const r = el === ta ? null : el.getBoundingClientRect();
+    pop.classList.toggle("floating", !!r);
+    Object.assign(pop.style, r ? { left: r.left + "px", top: Math.min(r.bottom + 4, window.innerHeight - 280) + "px" } : { left: "", top: "" });
     pop.classList.remove("hidden");
   }
 
@@ -347,15 +412,16 @@ async function editor(ctx, root, page) {
       h("div.grid.c2",
         h("div.field", h("label", "Kind of page"),
           seg([["page", "Lore", "book"], ["recipes", "Crafting recipes", "box"]], kind, (v) => {
-            kind = v; dirty = true; mode = v === "recipes" ? "form" : "markdown"; refresh(); layout();
+            kind = v; dirty = true; mode = v === "recipes" ? "form" : store.get("loreView", "blocks"); refresh(); layout();
           }), kindHelp), modeHost))),
     h("div.editor-split",
-      h("div.editor-wrap", formHost, clear(mdBox, ta, pop,
+      h("div.editor-wrap", formHost, blocks.el, pop, clear(mdBox, ta,
         h("p.tiny.faint", { style: { margin: "var(--s2) 0 0" } }, "Markdown. [[Page name]] links a page · :::gm … ::: hides a block from players · {{children}} lists subpages · Ctrl+S saves."))),
       h("div.card.article.editor-preview-card", h("div.card-head", h("h2.card-title", "Preview")), preview)));
   formHost.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
   await layout();
   if (mode === "markdown") ta.focus();
+  else if (mode === "blocks") blocks.el.querySelector(".be-area")?.focus();
 }
 
 // ---- scenery: show the players this place in Foundry ---------------------------------------

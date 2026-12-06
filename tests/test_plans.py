@@ -93,7 +93,7 @@ def test_carry_over_keeps_numbers():
 
 
 def test_template_renders():
-    html = plans.render(plans.TEMPLATE.format(title="New", campaign="C", previously="They met."), "C", 24)
+    html = plans.render(plans.TEMPLATE.format(title="New", campaign="C", previously=plans.PREVIOUSLY.format(recap="They met.")), "C", 24)
     assert "Session 24: New" in html and "They met." in html
 
 
@@ -124,7 +124,7 @@ def test_live_mode_state_and_notes(tmp_path, monkeypatch):
     live = a.live_update(sid, {"finished": {"s6": True}})
     assert live["finished"] == ["s6"] and live["finished_titles"] == ["Mira Returns"]
     text = camp.live_notes_text(sid)
-    assert "Scenes the GM marked as played: Mira Returns" in text and "opened but didn't mark as played" in text and "The Backward Path" in text
+    assert "Scenes the GM marked as played, in the order they were played: Mira Returns" in text and "opened but didn't mark as played" in text and "The Backward Path" in text
     html = a.live_scene(sid, "s6")
     assert "Mira Returns" in html and "<nav" not in html
 
@@ -297,3 +297,88 @@ def test_sessions_list_and_plan_have_word_counts(tmp_path, monkeypatch):
     assert a.sessions(True)[0]["words"] == 5 and a.plan(sid)["words"] == {"words": 5, "read_aloud": 0}
     (camp.session_dir(sid) / "plan.md").write_bytes("## Caf\xe9\n".encode("cp1252"))   # saved by another editor, not UTF-8
     assert a.sessions(True)[0]["words"] == 1
+
+
+BLOCKY = """---
+title: Market Day
+---
+
+## Always up {always}
+:::note
+The party owes Jane Roe 50 gp.
+:::
+
+## The Market
+:::columns
+:::col Stalls
+:::read
+Canvas snaps in the wind.
+:::
+:::
+:::col
+![The square](images/square.png)
+
+- **Haggle.** DC 12.
+:::
+:::
+
+## The Docks
+A quiet pier.
+"""
+
+
+def test_columns_pictures_and_the_always_up_scene():
+    html = plans.render(BLOCKY)
+    assert html.count('<div class="col">') == 2 and "<h3 class=col-title>Stalls</h3>" in html
+    assert '<div class="col"><h3 class=col-title>Stalls</h3><div class="read">' in html      # blocks render inside a column
+    assert '<figure class="img"><img src="images/square.png" alt="The square">' in html
+    assert "<img" not in plans.render("## A\n![x](javascript:alert(1))\n")              # only pictures from the campaign or the web
+    titles = plans.scene_titles(BLOCKY)
+    assert [(t["id"], t["always"]) for t in titles] == [("always", True), ("s1", False), ("s2", False)]   # not numbered
+    assert "{always}" in plans.carry_over(BLOCKY, {"always", "s2"})
+
+
+def test_layout_of_keeps_the_shape_and_drops_the_words():
+    text = plans.layout_of(BLOCKY, "Next Week")
+    assert "title: Next Week" in text and "Canvas snaps" not in text and "Jane Roe" not in text
+    assert "## The Market\n:::columns\n:::col Stalls\n:::read\n:::\n:::\n:::col\n:::\n:::" in text
+    assert [t["title"] for t in plans.scene_titles(text)] == ["Always up", "The Market", "The Docks"]
+
+
+def test_starters_images_and_play_order(tmp_path, monkeypatch):
+    monkeypatch.setenv("LORE_STUDIO_HOME", str(tmp_path / "home"))
+    from studio import api as api_mod, campaign
+    camp = campaign.create(tmp_path / "Camp", "Demo")
+    a = api_mod.Api()
+    a._campaign = camp
+    s1 = camp.create_session("Market Day", 1)
+    assert a.plan(s1)["can_copy_layout"] is False
+    assert "## Opening" in a.start_plan(s1, "blank")["text"] and "## Fight" not in a.plan(s1)["text"]
+    a.save_plan(s1, BLOCKY)
+    s2 = camp.create_session("Next Week", 2)
+    assert a.plan(s2)["can_copy_layout"] is True
+    assert "## The Market\n:::columns" in a.start_plan(s2, "layout")["text"]
+    s3 = camp.create_session("Later", 3)
+    assert "## Cliffhanger" in a.start_plan(s3)["text"]
+    # the always-up scene stays out of the scenes you step through
+    st = a.live_state(s1)
+    assert [x["id"] for x in st["scenes"]] == ["s1", "s2"] and st["always"] is True
+    # scenes are remembered in the order they were played, not the order they were written
+    a.live_update(s1, {"finished": {"s2": True}})
+    live = a.live_update(s1, {"finished": {"s1": True}})
+    assert live["finished"] == ["s2", "s1"] and live["finished_titles"] == ["The Docks", "The Market"]
+    path = a.add_plan_image(s1, "data:image/png;base64,iVBORw0KGgo=")
+    assert path.startswith("images/") and (camp.session_dir(s1) / path).is_file()
+    a.save_plan(s1, f"## A\n![x]({path})\n")
+    assert f'/c/sessions/{s1}/{path}' in a.live_scene(s1, "s1") and f'<img src="{path}"' in (camp.session_dir(s1) / "plan.html").read_text(encoding="utf-8")
+
+
+def test_an_empty_cue_and_a_label_that_repeats_the_title_are_left_out():
+    html = plans.render("## Always up {always}\nRope: 1 gp\n\n## Dock\n:::cue\n:::\n\n{encounter: Dock ambush}\n")
+    assert 'class="cue"' not in html and html.count(">Always up<") == 1
+    assert 'data-fl="encounter" data-name="Dock ambush"' in html
+
+
+def test_a_timed_line_with_no_time_yet_stays_in_the_list():
+    html = plans.render("## Session at a glance {glance}\n- A | 5 min\n- Scene |\n- B | 10 min\n")
+    assert "Scene |" not in html

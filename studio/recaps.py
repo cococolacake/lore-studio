@@ -16,7 +16,16 @@ KINDS = ["hook", "question", "promise", "debt", "clue", "item", "other"]
 
 
 def strip_gm(md):
-    return re.sub(r"(?ms)^:::[ \t]*gm\b.*?^:::[ \t]*$\n?", "", md or "")
+    """Markdown without its :::gm blocks. A block inside one (a callout, say) has its own closing line, so fences are counted."""
+    out, depth = [], 0
+    for ln in (md or "").split("\n"):
+        if depth:
+            depth += 1 if re.match(r"^:::[ \t]*\w", ln) else -1 if re.match(r"^:::[ \t]*$", ln) else 0
+        elif re.match(r"^:::[ \t]*gm\b", ln):
+            depth = 1
+        else:
+            out.append(ln)
+    return "\n".join(out)
 
 
 def _cut(text, n):

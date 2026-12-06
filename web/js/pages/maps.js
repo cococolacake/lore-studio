@@ -14,13 +14,16 @@ export default {
     const list = await api.maps();
     const current = params.id || store.get("lastMap") || list[0]?.id;
     ctx.side(h("h2", "Maps"),
-      h("div", { style: { padding: "0 var(--s2) var(--s3)" } }, btn("New map", { icon: "plus", size: "sm", kind: "primary", onclick: () => newMap(ctx) })),
+      h("div.row", { style: { padding: "0 var(--s2) var(--s3)" } }, btn("New map", { icon: "plus", size: "sm", kind: "primary", onclick: () => newMap(ctx) }),
+        btn("Generate", { icon: "wand", size: "sm", kind: "ghost", title: "Free map makers to make a map with", onclick: generateMap })),
       list.map((m) => h("button.side-item", { class: m.id === current ? "active" : "", onclick: () => ctx.go("maps", { id: m.id }) },
         icon("map"), h("span.grow", h("span", m.name), h("span.sub", `${m.pins} pin${m.pins === 1 ? "" : "s"}`)))));
+    dropToMap(ctx, root);
     if (!list.length || !list.some((m) => m.id === current)) {
       root.append(ctx.header({ title: "Maps", icon: "map" }),
-        card(null, empty("map", "No maps yet", "",
-          btn("New map", { icon: "plus", kind: "primary", onclick: () => newMap(ctx) }))));
+        card(null, empty("map", "No maps yet", "Pick a picture, drop one here, or make one with a free map maker.",
+          btn("New map", { icon: "plus", kind: "primary", onclick: () => newMap(ctx) }),
+          btn("Generate a map", { icon: "wand", onclick: generateMap }))));
       return;
     }
     store.set("lastMap", current);
@@ -45,6 +48,53 @@ export async function chooseImage(ctx) {
     document.body.append(inp);
     inp.click();
     setTimeout(() => inp.remove(), 60000);
+  });
+}
+
+/** For a pin on something from the GM vault: what a shop sells, and which sessions the party went there in. */
+function vaultSlot(pid) {
+  const slot = h("div.stack.sm");
+  Promise.all([api.vault_entry(pid), api.vault_uses(pid)]).then(([e, uses]) => {
+    if (!e) return;
+    clear(slot,
+      e.kind === "shop" ? h("div.small.faint", uses.length ? `Visited in ${uses.map((u) => u.label).join(", ")}` : "The party hasn't been here yet.") : null,
+      e.kind === "shop" && e.stock.length ? h("dl.npc-fields", e.stock.map((s) => [h("dt", s.name), h("dd", [s.price, s.qty === 0 ? "sold out" : s.qty == null ? "" : `${s.qty} left`].filter(Boolean).join(" · "))])) : null,
+      e.kind !== "shop" ? h("dl.npc-fields", Object.entries(e.fields).filter(([, v]) => v).map(([k, v]) => [h("dt", k[0].toUpperCase() + k.slice(1)), h("dd", { class: k === "secret" ? "secret" : "" }, v)])) : null);
+  }).catch(() => {});
+  return slot;
+}
+
+// Free map makers that run in the browser. Nothing of theirs is built into Lore Studio: you make a map there, save it as a picture, and drop it here.
+const GENERATORS = [
+  ["One Page Dungeon", "A dungeon with rooms and notes, by watabou", "https://watabou.itch.io/one-page-dungeon"],
+  ["Medieval Fantasy City Generator", "A walled city or a town, by watabou", "https://watabou.itch.io/medieval-fantasy-city-generator"],
+  ["donjon Dungeon Generator", "A classic gridded dungeon", "https://donjon.bin.sh/fantasy/dungeon/"],
+  ["Azgaar's Fantasy Map Generator", "A whole world or a region", "https://azgaar.github.io/Fantasy-Map-Generator/"],
+];
+
+function generateMap() {
+  modal("Generate a map", h("div.stack",
+    h("p.muted", { style: { margin: 0 } }, "These free map makers open in your browser. Make a map, save it as a PNG, then drop the file onto the Maps page."),
+    h("div.link-list", GENERATORS.map(([name, about, url]) => h("button.linkrow", { onclick: () => window.open(url, "_blank") }, icon("external"), h("span", h("b", name), h("span.faint", ` · ${about}`))))),
+    h("p.tiny.faint", { style: { margin: 0 } }, "Each one has its own rules about using its maps. Check them before you publish a map.")),
+  [{ label: "Close", kind: "ghost", value: false }]);
+}
+
+/** Dropping a picture anywhere on the Maps page makes a map of it, named after the file. */
+function dropToMap(ctx, root) {
+  root.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  root.addEventListener("drop", (e) => {
+    const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
+    if (!f) return;
+    e.preventDefault();
+    const r = new FileReader();
+    r.onload = async () => {
+      try {
+        const m = await api.new_map(f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || "New map", { data_url: r.result, filename: f.name });
+        ctx.go("maps", { id: m.id, edit: true });
+      } catch (err) { toastError(err); }
+    };
+    r.readAsDataURL(f);
   });
 }
 
@@ -172,6 +222,7 @@ async function mapView(ctx, root, mid, params) {
       p.map ? h("button.linkrow", { onclick: () => ctx.go("maps", { id: p.map }) }, icon("map"), h("span", "Open " + (allMaps.find((x) => x.id === p.map)?.name || "map"))) : null,
       p.note ? h("div.small", { style: { whiteSpace: "pre-wrap" } }, p.note) : null,
       !p.page && !p.map && !p.note ? h("div.small.faint", "Not linked to a page yet.") : null,
+      p.page?.startsWith("GM Vault/") ? vaultSlot(p.page) : null,
       editing ? h("div.row", { style: { marginTop: "var(--s2)" } },
         btn("Edit", { size: "sm", icon: "edit", onclick: () => editPin(p) }),
         btn("Delete", { size: "sm", kind: "ghost danger", icon: "trash", onclick: async () => {

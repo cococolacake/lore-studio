@@ -4,12 +4,13 @@ import { h, btn, card, clear, modal, toast, toastError } from "./dom.js";
 import { icon } from "./icons.js";
 
 const FIELDS = [["look", "Look", "Tall, grey braid, ink-stained fingers"], ["voice", "Voice", "Slow, never finishes a sentence"],
-  ["wants", "Wants", "To get the bridge rebuilt before winter"], ["secret", "Secret", "Only the GM sees this"]];
+  ["persona", "Persona", "Nosy, kind, hates being interrupted"], ["wants", "Wants", "To get the bridge rebuilt before winter"],
+  ["secret", "Secret", "Only the GM sees this"]];
 const isNpc = (c) => c.tags.some((t) => ["npc", "character", "villain", "monster"].includes(String(t).toLowerCase())) && !c.tags.map((t) => String(t).toLowerCase()).includes("pc");
 
 /**
- * NPC cards: the NPCs the current scene mentions, plus any you pin. Each shows look, voice, wants and secret
- * (saved on the NPC's page), or the page's opening lines until you fill them in.
+ * NPC cards: the NPCs the current scene mentions, plus any you pin. Each shows look, voice, persona, wants and secret
+ * (kept in the GM vault, never on the player page), or the page's opening lines until you fill them in.
  */
 export function npcCards(ctx, { sid, live, names, open, save }) {
   const box = h("div");
@@ -43,7 +44,7 @@ export function npcCards(ctx, { sid, live, names, open, save }) {
     const inputs = Object.fromEntries(FIELDS.map(([k, , ph]) => [k, h("input.input", { value: c[k] || "", placeholder: ph })]));
     const ok = await modal(`${c.title}: card`, h("div.stack",
       FIELDS.map(([k, label]) => h("div.field", h("label", label), inputs[k])),
-      h("p.tiny.faint", { style: { margin: 0 } }, "Saved as GM-only on the NPC's page.")),
+      h("p.tiny.faint", { style: { margin: 0 } }, "Saved in your GM vault. Players never see it, and the lore page isn't changed.")),
     [{ label: "Cancel", kind: "ghost", value: false }, { label: "Save", kind: "primary", icon: "check", value: true }]);
     if (!ok) return;
     try {

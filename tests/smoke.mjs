@@ -88,6 +88,8 @@ await page.goto(url);
 await page.waitForTimeout(800);
 await page.evaluate((id) => window.ctx.go("sessions", { id, tab: "notes" }), sessionId);
 await page.waitForTimeout(1200);
+await page.getByRole("button", { name: "Open notes" }).click();
+await page.waitForTimeout(800);
 const notesTheme = () => page.evaluate(() => {
   const doc = document.querySelector("iframe.plan-preview")?.contentDocument;
   return doc ? { notes: doc.documentElement.hasAttribute("data-notes"), base: doc.documentElement.dataset.base,

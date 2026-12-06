@@ -41,6 +41,9 @@ def date_range_label(a, b=""):
     return f"{a} – {b}" if a and b and b > a else (a or "")
 
 
+# the GM vault's folder in the lore (studio/vault.py)
+VAULT = "GM Vault"
+
 class CampaignError(Exception):
     pass
 
@@ -275,17 +278,21 @@ class Campaign:
 
     def link_names(self):
         """Every title and alias a mention can match, longest first: [[name, page id], ...].
-        Character pages also match by first name ("John" -> John Doe) when no other page shares it."""
-        pages = self._scan()
+        Character pages also match by first name ("John" -> John Doe) when no other page shares it.
+        A GM vault entry named like a player page never takes the name from it: the vault entry is the GM's notes on that page."""
+        pages = sorted(self._scan(), key=lambda p: p["id"].startswith(VAULT + "/"))
+        public = {p["title"] for p in pages if not p["id"].startswith(VAULT + "/")}
         names = {}
         for p in pages:
+            if p["id"].startswith(VAULT + "/") and p["id"].endswith("/index"):
+                continue                    # the vault's folders are called NPCs, Items, Shops: words too common to link
             for n in [p["title"], *p["aliases"]]:
                 n = n.strip()
                 if len(n) >= 3 and n.lower() not in ("home", "index", "overview"):
                     names.setdefault(n, p["id"])
         firsts = {}
         for p in pages:
-            if any(t in ("character", "npc", "pc") for t in p["tags"]):
+            if any(t in ("character", "npc", "pc") for t in p["tags"]) and not (p["id"].startswith(VAULT + "/") and p["title"] in public):
                 first = p["title"].split()[0] if p["title"].split() else ""
                 if len(first) >= 3 and first != p["title"] and first.lower() not in _NOT_FIRST_NAMES:
                     firsts.setdefault(first, []).append(p["id"])
@@ -323,7 +330,7 @@ class Campaign:
     def _resolve_page(self, name):
         """A page id for a title or alias (any case), or None."""
         low = (name or "").strip().lower()
-        for p in self._scan():
+        for p in sorted(self._scan(), key=lambda p: p["id"].startswith(VAULT + "/")):
             if p["title"].lower() == low or low in (a.lower() for a in p["aliases"]) or p["id"].lower() == low:
                 return p["id"]
         return None
@@ -987,7 +994,7 @@ class Campaign:
         visited = live.get("visited_titles") or []
         out = []
         if finished:
-            out.append("Scenes the GM marked as played: " + "; ".join(finished))
+            out.append("Scenes the GM marked as played, in the order they were played: " + "; ".join(finished))
             opened = [t for t in visited if t not in finished]
             if opened:
                 out.append("Scenes the GM opened but didn't mark as played (they may not have happened): " + "; ".join(opened))
@@ -1001,10 +1008,10 @@ class Campaign:
 
     # ---- live mode: NPC cards and random tables --------------------------------------------
 
-    CARD_FIELDS = ("look", "voice", "wants", "secret")
+    CARD_FIELDS = ("look", "voice", "persona", "wants", "secret")
 
     def npc_card(self, pid):
-        """What a GM needs about an NPC at a glance: the card fields from its frontmatter (look, voice, wants, secret)
+        """What a GM needs about an NPC at a glance: the card fields from its frontmatter (look, voice, persona, wants, secret)
         and, when they're empty, the first paragraph of the page."""
         page = self.read_page(pid)
         meta = page["meta"]

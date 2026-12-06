@@ -3,8 +3,8 @@
 ## Lore vault
 
 - **Pages in a tree**, like LegendKeeper or a wiki. A page can have subpages.
-- **Markdown editor** with live preview and `[[Page name]]` link autocomplete.
-- **GM-only secrets**: put text in a `:::gm` block, or mark a whole page *GM only*. The eye button previews what players would see.
+- **Block editor** with live preview and `[[Page name]]` link autocomplete. Drag blocks to reorder them, drop a **picture** in, put blocks side by side with **columns**, or switch **Edit as** to Markdown to type the page as plain text.
+- **GM-only secrets**: click a block's handle and pick **Make it GM only** (a GM-only picture stays out of the player book too), and Ctrl+Shift+G does the same for just the words you select. In Markdown that's a `:::gm` block. You can also mark a whole page *GM only*. The eye button previews what players would see.
 - **Automatic links**: the first mention of a page's name, an alias, or a character's first name becomes a link while you read. Your files aren't changed.
 - **Mentioned in**: every page lists the pages and session recaps that mention it.
 - **Tags**: tag pages and sessions, click a tag to see everything with it, or search `#character`. New pages inherit their parent's main tag. The AI can suggest tags for pages and for sessions (from their recap or plan); nothing is added until you approve it.
@@ -13,9 +13,21 @@
 
 How pages are stored is on [Your campaign folder](Your-campaign-folder).
 
+## GM vault
+
+Your side of the campaign: **NPCs** (look, voice, persona, wants, secret), **places** (look, who's here, secret), **factions** (wants, leader, secret), **items** and **shops** (an owner and a stock list with prices and how many are left). They're lore pages in a **GM Vault** folder that players never see, and that the player lore book never includes.
+
+- **Drop them into session plans**: the plan editor has a GM vault shelf. Drag an entry into a scene, or click it. The plan shows its card, and so does live mode.
+- **Change an NPC for one session**: type over a line of their card in the plan (a disguise, a new want). The vault stays as it was, earlier sessions keep what they had, and the next session you add them to starts from your latest change.
+- **Shops sell**: in live mode each item has a **Sell** button. The shop remembers what's gone and notes the sale. With **Restocks between visits** on, it's full again next session. With Foundry connected, Sell asks who is buying: the item goes on that character's sheet (or the party's group sheet) and the price comes off their coins. Foundry uses an item of the same name from your world or a compendium, and makes a plain one if there isn't one.
+- **Linked to a player page**: an entry can be about a lore page. That page then shows a GM-only **From the vault** panel, and nothing is written on the page itself.
+- **Draft** asks the AI to fill in the empty fields from your lore. You check them before saving.
+
 ## Maps
 
 - Upload a map image and drop **pins** on it. A pin can open a lore page, open another map (a region inside the world map), or both. GM-only pins stay hidden in the player view.
+- Pin a **shop from the GM vault** and its pin shows what it sells and which sessions the party visited it in.
+- **Generate** lists free map makers that run in your browser. Make a map there, save it as a picture, and drop the file onto the Maps page.
 - Pan and zoom with the mouse; every page lists the maps it's pinned on. LegendKeeper maps and pins come across on import.
 
 ## Connection graph

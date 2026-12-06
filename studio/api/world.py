@@ -163,6 +163,12 @@ class WorldApi:
         cal = worldcal.read(self._camp())
         return worldcal.format_range(cal, date, end) if cal and date else ""
 
+    def calendar_parse_range(self, text):
+        """A typed in-world date as calendar days: {date, end}, or None when it can't be read."""
+        cal = worldcal.read(self._camp())
+        got = worldcal.parse_range(cal, text) if cal else None
+        return {"date": got[0], "end": got[1]} if got else None
+
     def set_session_world_date(self, sid, date, end=None):
         """Date a session on the world calendar: one day, or `date` to `end` when it covers several.
         end="keep" moves the session to `date` keeping how many days it already covered."""

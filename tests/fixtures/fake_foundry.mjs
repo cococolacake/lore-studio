@@ -42,6 +42,15 @@ const jane = { id: "pc1", name: "Jane Roe", type: "character", img: "icons/jane.
     log.push("jane " + JSON.stringify(u));
   } };
 actors.push(jane);
+// shop sales: Jane can buy things, and so can the party's group sheet
+Object.assign(jane, { hasPlayerOwner: true, createEmbeddedDocuments: async (t, docs) => { for (const d of docs) jane.items.push({ ...d, update: async (u) => { d.system.quantity = u["system.quantity"]; } }); } });
+jane.system.currency = { pp: 0, gp: 10, ep: 0, sp: 0, cp: 0 };
+const janeUpdate = jane.update;
+jane.update = async (u) => { if (u["system.currency"]) { jane.system.currency = u["system.currency"]; return; } return janeUpdate(u); };
+const partySheet = { id: "grp1", name: "The Party", type: "group", system: { currency: { gp: 1 } }, items: coll([]),
+  createEmbeddedDocuments: async (t, docs) => { partySheet.items.push(...docs); }, update: async (u) => { partySheet.system.currency = u["system.currency"]; } };
+actors.push(partySheet);
+const worldItems = coll([{ id: "i1", name: "Rope", type: "loot", toObject: () => ({ _id: "i1", name: "Rope", type: "loot", system: { quantity: 5, weight: 10 } }) }]);
 // Scarlett-style: a homebrew class with no hit point record, max HP set by hand
 const hbClass = { id: "cls2", name: "Alternate Paladin", type: "class", system: { levels: 8, hd: { denomination: "d10" }, isOriginalClass: true },
   _source: { system: { advancement: [{ _id: "sc1", type: "ScaleValue" }] } },
@@ -162,7 +171,7 @@ const { readFileSync } = await import("fs");
 const realVersion = JSON.parse(readFileSync(new URL("../module.json", modulePath), "utf8")).version;
 const modules = new Map([["lore-studio-bridge", { version: process.env.FAKE_MODULE_VERSION || realVersion }]]);
 globalThis.game = { modules, user: { isGM: true, name: "GM" }, world: { title: "Test World" }, version: "14.369", system: { id: "dnd5e", version: "5.3.1" },
-  settings: { register() {}, get: (_, k) => vals[k] }, folders: [], journal: journals, tables, actors, scenes, playlists, packs };
+  settings: { register() {}, get: (_, k) => vals[k] }, folders: [], journal: journals, tables, actors, scenes, playlists, packs, items: worldItems };
 globalThis.canvas = { scene, dimensions: { width: 2000, height: 2000 }, stage: { pivot: { x: 1000, y: 1000 } } };
 globalThis.Folder = { create: async (d) => { const f = { id: "f" + game.folders.length, ...d }; game.folders.push(f); return f; } };
 globalThis.JournalEntry = { create: async (d) => { const e = { ...d, pages: Object.assign([...(d.pages || [])], { map: (f) => [] }),
@@ -175,7 +184,8 @@ await import(modulePath);
 await call("init"); await call("ready");
 // report what happened when asked
 setInterval(() => { try { require; } catch {} }, 100000);
-process.on("SIGTERM", () => { console.log(JSON.stringify({ log, tokens, sheetOpened, sound: sound.playing, active: scene.active,
+process.on("SIGTERM", () => { console.log(JSON.stringify({ log, tokens, sheetOpened,
+  shop: { jane: jane.system.currency, bought: jane.items.filter((i) => i.type === "loot").map((i) => [i.name, i.system.quantity, i.system.weight ?? null]), party: partySheet.system.currency, partyGot: partySheet.items.map((i) => i.name) }, sound: sound.playing, active: scene.active,
   created: created.map((a) => ({ name: a.name, items: a.items.map((i) => i.name), cr: a.system?.details?.cr })),
   riley: { scale: riley.system.scale, trip: featTrip._source.system.activities.act1.damage.parts, dice: featExploitDice._source.system.uses,
     adv: altFighter._source.system.advancement.map((a) => a.configuration.identifier) },

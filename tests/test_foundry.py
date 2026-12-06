@@ -271,6 +271,11 @@ def test_live_mode_actions_through_the_module(tmp_path, monkeypatch):
         assert [x["name"] for x in sent] == ["Bog Ogre", "Giant Frog"] and sent[1]["created"]
         assert all(g["kind"] == "monster" for g in a.encounter(enc["id"])["encounter"]["groups"])
         assert a.encounter_place(enc["id"]) == {"placed": 4}
+        # shop sales: the item lands on the buyer's sheet and the price comes off their coins
+        assert a.foundry_buyers() == [{"id": "pc1", "name": "Jane Roe", "group": False, "funds": 1000}, {"id": "grp1", "name": "The Party", "group": True, "funds": 100}]
+        assert a.foundry_sell("pc1", "rope", "1 gp 5 sp") == {"buyer": "Jane Roe", "item": "Rope", "from": "world", "paid": 150, "short": 0}
+        assert a.foundry_sell("pc1", "Rope", "a favour")["paid"] == 0                      # a second one stacks; no coins for a favour
+        assert a.foundry_sell("grp1", "Kitty Food", "5 gp") == {"buyer": "The Party", "item": "Kitty Food", "from": "new", "paid": 100, "short": 400}
         time.sleep(1.0)
     finally:
         proc.send_signal(signal.SIGTERM)
@@ -278,6 +283,8 @@ def test_live_mode_actions_through_the_module(tmp_path, monkeypatch):
         server.shutdown()
     report = json.loads(out.strip().splitlines()[-1])
     assert len(report["tokens"]) == 3 + 4 and report["tokens"][0]["hidden"] is True
+    assert report["shop"] == {"jane": {"pp": 0, "gp": 8, "ep": 0, "sp": 5, "cp": 0}, "bought": [["Rope", 2, 10]],
+                              "party": {"pp": 0, "gp": 0, "ep": 0, "sp": 0, "cp": 0}, "partyGot": ["Kitty Food"]}
     assert report["sheetOpened"] == ["a1"] and report["sound"] is True and report["active"] is True
     assert any(l.startswith("upload lore-studio-handouts/") for l in report["log"])
     assert "playNext 1" in report["log"] and "preview music/Wind.ogg push=false" in report["log"] and "preview stopped" in report["log"]
@@ -361,3 +368,10 @@ def test_scenery_sounds_follow_scene_weather_and_time():
                           "fade sounds/rain.ogg 0", "play sounds/wind.ogg loop", "fade sounds/wind.ogg 0.5"]
     assert r["clear"] == ["fade sounds/wind.ogg 0"]
     assert r["menu"] is True
+
+
+def test_columns_in_a_lore_page_are_laid_out_one_after_the_other_in_a_journal():
+    from studio import foundry
+    html = foundry.md_to_html("Intro\n\n:::columns\n:::col North\nHills\n\n:::callout\nCold\n:::\n:::\n:::col\nMarsh\n:::\n:::\n\nAfter")
+    assert ":::" not in html and "<b>North</b>" in html.replace("strong", "b")
+    assert html.index("Hills") < html.index("Cold") < html.index("Marsh") < html.index("After") and "<blockquote>" in html

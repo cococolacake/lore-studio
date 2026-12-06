@@ -562,7 +562,7 @@ def simulate(party_entries, groups, runs=1000, opts=None, seed=None):
             sample.append({"win": "The party wins.", "loss": "The party falls.", "stalemate": "Nobody wins in time."}[out])
     pcs = [{"name": c["name"], "down": round(100 * per_pc[c["name"]]["down"] / runs), "dead": round(100 * per_pc[c["name"]]["dead"] / runs),
             "hp_left": round(100 * per_pc[c["name"]]["hp_left"] / runs), "dealt": round(per_pc[c["name"]]["dealt"] / runs),
-            "ac": c["ac"], "hp_max": c["hp_max"], "options": [o["name"] for o in c["options"]][:8], "heals": [h["name"] for h in c["heals"]][:4],
+            "ac": c["ac"], "hp_max": c["hp_max"], "options": [o["name"] for o in c["options"]], "heals": [h["name"] for h in c["heals"]],
             "notes": c["notes"]} for c in party]
     left_out = []
     for b in built:

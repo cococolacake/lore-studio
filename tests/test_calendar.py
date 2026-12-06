@@ -165,3 +165,17 @@ def test_session_date_ranges(tmp_path, monkeypatch):
     assert s["world_date_end"] is None
     s = api.set_session_world_date(sid, None)
     assert s["world_date"] is None and s["world_date_end"] is None
+
+
+def test_a_typed_date_is_read_back_onto_the_calendar():
+    cal = greg()
+    cal["current"] = {"y": 2024, "m": 5, "d": 1}
+    d = lambda y, m, day: {"y": y, "m": m, "d": day}  # noqa: E731
+    assert wc.parse_range(cal, "3rd – 5th of March, 2024") == (d(2024, 2, 3), d(2024, 2, 5))
+    assert wc.parse_range(cal, "29 February - 2 March 2024") == (d(2024, 1, 29), d(2024, 2, 2))
+    assert wc.parse_range(cal, "5th of march") == (d(2024, 2, 5), None)
+    assert wc.parse_range(cal, "30th of December, 2023 to 2nd of January, 2024") == (d(2023, 11, 30), d(2024, 0, 2))
+    for date, end in [(d(2024, 2, 3), None), (d(2024, 2, 3), d(2024, 2, 5)), (d(2024, 1, 29), d(2024, 2, 2)), (d(-3, 0, 1), None)]:
+        assert wc.parse_range(cal, wc.format_range(cal, date, end)) == (date, end)
+        assert wc.parse_range(cal, wc.format_date(cal, date, True)) == (date, None)
+    assert wc.parse_range(cal, "late spring") is None and wc.parse_range(cal, "31st of February, 2024") is None and wc.parse_range(cal, "") is None
