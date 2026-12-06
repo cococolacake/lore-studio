@@ -172,3 +172,15 @@ def test_what_players_get_leaves_out_nested_gm_blocks_and_vault_pins(a):
     playersite.build(camp, out_dir=out, log=lambda *x: None)
     data = "".join(f.read_text(encoding="utf-8", errors="replace") for f in out.rglob("*") if f.suffix in (".js", ".html", ".json"))
     assert "Lighthouse" in data and "Secret shop" not in data and "Rusty Anchor" not in data
+
+
+def test_a_shops_card_lists_what_it_sold_this_session(a):
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "Stall", "stock": [{"name": "Rope", "price": "1 gp"}, {"name": "Oil", "price": "5 sp", "qty": 1}]})
+    s1, s2 = camp.create_session("One", 1), camp.create_session("Two", 2)
+    for sid in (s1, s2):
+        a.save_plan(sid, f"## Market\n:::vault {shop['id']}\n:::\n")
+    a.vault_sell(shop["id"], "Rope", s1)
+    a.vault_sell(shop["id"], "Rope", s1)
+    a.vault_sell(shop["id"], "Oil", s1)
+    assert "<dt>Sold</dt><dd>Rope ×2, Oil</dd>" in a.live_scene(s1, "s1") and "<dt>Sold</dt>" not in a.live_scene(s2, "s1")

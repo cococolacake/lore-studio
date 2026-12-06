@@ -161,8 +161,9 @@ export default {
           sell.addEventListener("click", async (e) => {
             e.stopPropagation();
             try {
-              await api.vault_sell(pid, li.dataset.item, sid);
-              toast(`Sold ${li.dataset.item}`, "", "good", "check", 2500);
+              const shop = await api.vault_sell(pid, li.dataset.item, sid);
+              const left = shop.stock.find((x) => x.name === li.dataset.item)?.qty;
+              toast(`Sold ${li.dataset.item}`, left == null ? "Noted on the shop's card." : left ? `${left} left.` : "That was the last one.", "good", "check", 3500);
               loadScene();
               loadAlways();
             } catch (err) { toastError(err); }

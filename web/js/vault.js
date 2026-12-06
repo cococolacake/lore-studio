@@ -24,6 +24,22 @@ export async function vaultForm(entry) {
   let about = entry.about || "";
   const aboutIn = h("input.input", { value: entry.about_title || "", placeholder: "Find a lore page…", oninput: () => { about = ""; clearTimeout(aboutIn._t); aboutIn._t = setTimeout(find, 200); } });
   const hits = h("div.live-look");
+  // a new entry named like a lore page is about that page, unless you say otherwise
+  const linkedNote = h("div.help");
+  const titles = entry.id ? [] : await api.page_titles().catch(() => []);
+  let auto = false;
+  const linkByName = () => {
+    if (entry.id || (about && !auto)) return;
+    const low = name.value.trim().toLowerCase();
+    const hit = low && titles.find((p) => !p.id.startsWith("GM Vault/") && (p.title.toLowerCase() === low || p.aliases.some((a) => a.toLowerCase() === low)));
+    auto = !!hit;
+    about = hit ? hit.id : "";
+    aboutIn.value = hit ? hit.title : "";
+    linkedNote.textContent = hit ? `Linked to the lore page ${hit.title}, since it has the same name. Clear this box to keep them apart.` : "";
+  };
+  name.addEventListener("input", linkByName);
+  aboutIn.addEventListener("input", () => { auto = false; linkedNote.textContent = ""; });
+  linkByName();
   async function find() {
     const q = aboutIn.value.trim();
     if (!q) return clear(hits);
@@ -70,7 +86,7 @@ export async function vaultForm(entry) {
       btn("Add an item", { icon: "plus", size: "sm", kind: "ghost", onclick: () => { const r = stockRow(); rows.append(r); r.querySelector("input").focus(); } }),
       h("label.check", { title: "On: every visit starts from this list. Off: what the party buys stays sold." }, restocks, "Restocks between visits"))) : null,
     field("Notes", notes),
-    field("Player page (optional)", aboutIn, hits),
+    field("Lore page it's about (optional)", aboutIn, linkedNote, hits),
     h("p.tiny.faint", { style: { margin: 0 } }, "Kept in the GM Vault folder. Players never see it, and nothing here changes the player page.")),
   [{ label: "Cancel", kind: "ghost", value: false }, { label: "Save", kind: "primary", icon: "check", value: true }]);
   if (!ok) return null;

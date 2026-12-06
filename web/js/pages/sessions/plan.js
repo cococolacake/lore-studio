@@ -66,6 +66,7 @@ export async function planTab(ctx, body, s) {
     return;
   }
 
+  body.closest(".main-inner")?.classList.add("wide-page");
   // one plan, two views of it: blocks you drag, or the Markdown itself. Whichever is showing holds the latest text.
   let view = store.get("planView", "blocks");
   const ta = h("textarea.input.editor.plan-editor", { value: plan.text, spellcheck: true });
@@ -80,12 +81,15 @@ export async function planTab(ctx, body, s) {
   const frame = h("iframe.plan-preview", { sandbox: "allow-same-origin", title: "Preview" });
   followTheme(frame);
   let dirty = false, timer = null;
+  // the notes take the editor's place while "Open notes" is on, so they're only built then
+  let notesOpen = false;
   const refresh = async () => {
     try {
       const y = frame.contentWindow?.scrollY || 0;
-      const [html, words] = await Promise.all([api.preview_plan(s.id, text()), api.plan_words(text())]);
-      frame.srcdoc = themedNotes(html);
+      const [html, words] = await Promise.all([notesOpen ? api.preview_plan(s.id, text()) : null, api.plan_words(text())]);
       drawCount(words);
+      if (html == null) return;
+      frame.srcdoc = themedNotes(html);
       frame.onload = () => { try { frame.contentWindow.scrollTo(0, y); } catch { /* ignore */ } };
     } catch (e) { toastError(e); }
   };
@@ -172,6 +176,7 @@ export async function planTab(ctx, body, s) {
       onclick: () => { if (v !== view) setView(v); } }, label)));
   function setView(v) {
     // carry the text across, so nothing typed in one view is missing from the other
+    notesOpen = false;
     if (v === "markdown") ta.value = blocks.getText();
     else if (ta.value !== blocks.getText()) blocks.setText(ta.value);   // untouched Markdown keeps the blocks' undo history
     store.set("planView", view = v);
@@ -179,9 +184,19 @@ export async function planTab(ctx, body, s) {
   }
   function showView() {
     for (const b of viewPick.children) { b.classList.toggle("on", b.dataset.view === view); b.setAttribute("aria-pressed", b.dataset.view === view); }
-    ta.hidden = help.hidden = mdTools.hidden = view === "blocks";
-    blocks.el.hidden = view !== "blocks";
+    ta.hidden = notesOpen || view !== "markdown";
+    blocks.el.hidden = notesOpen || view !== "blocks";
+    help.hidden = mdTools.hidden = ta.hidden;
+    frame.hidden = browserBtn.hidden = !notesOpen;
+    notesBtn.classList.toggle("primary", notesOpen);
+    notesBtn.classList.toggle("ghost", !notesOpen);
+    notesBtn.setAttribute("aria-pressed", notesOpen);
+    notesBtn.lastChild.textContent = notesOpen ? "Back to editing" : "Open notes";
   }
+  const notesBtn = btn("Open notes", { icon: "eye", size: "sm", kind: "ghost", title: "The session notes as you'll run them, in place of the editor",
+    onclick: () => { notesOpen = !notesOpen; showView(); if (notesOpen) refresh(); } });
+  const browserBtn = btn("Open in browser", { icon: "external", size: "sm", kind: "ghost", title: "The saved notes in your browser, for printing or sharing",
+    onclick: async () => { if (dirty) await save(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } });
   showView();
 
   clear(body,
@@ -189,10 +204,10 @@ export async function planTab(ctx, body, s) {
       viewPick,
       countEl,
       btn("Carry over…", { icon: "right", size: "sm", kind: "ghost", title: "Start the next session from scenes you didn't reach", onclick: () => carryOver(ctx, s, plan) }),
-      btn("Open notes", { icon: "eye", size: "sm", kind: "ghost", onclick: () => notesView(s, text(), async () => { if (dirty) await save(); }) }),
+      browserBtn, notesBtn,
       saveBtn),
     toolbar, nudgeBox, help,
-    h("div.plan-split", h("div.plan-edit", blocks.el, ta), frame));
+    h("div.plan-edit", blocks.el, ta, frame));
   refresh();
   drawNudges();
 }
@@ -224,22 +239,4 @@ async function carryOver(ctx, s, plan) {
   [{ label: "Cancel", kind: "ghost", value: false }, { label: "Create next session", kind: "primary", value: true }]);
   if (!ok || !picks.size) return;
   try { const id = await api.carry_over(s.id, [...picks], title.value.trim()); ctx.go("sessions", { id, tab: "notes" }); } catch (e) { toastError(e); }
-}
-
-// The notes full size inside the app, in its theme. "Open in browser" shows the saved plan.html, for printing or sharing.
-async function notesView(s, text, saveFirst) {
-  const frame = h("iframe.notes-full", { sandbox: "allow-same-origin", title: "Session notes" });
-  followTheme(frame);
-  const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
-  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
-  const box = h("div.lightbox.notes-view",
-    h("div.lb-bar",
-      h("b.grow", s.title),
-      btn("Open in browser", { icon: "external", size: "sm", kind: "ghost", onclick: async () => { close(); await saveFirst(); window.open(`/c/sessions/${s.id}/plan.html?t=${Date.now()}`, "_blank"); } }),
-      btn("", { icon: "x", size: "sm", kind: "ghost", title: "Close", onclick: close })),
-    frame);
-  document.addEventListener("keydown", onKey, true);
-  frame.addEventListener("load", () => frame.contentDocument?.addEventListener("keydown", onKey));   // after a click, keys go to the notes
-  document.body.append(box);
-  try { frame.srcdoc = themedNotes(await api.preview_plan(s.id, text)); } catch (e) { close(); toastError(e); }
 }

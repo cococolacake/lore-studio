@@ -147,7 +147,13 @@ async function pageView(ctx, root, id, params) {
       back.sessions.length ? h("div.link-list", back.sessions.map((s) => h("button.linkrow", { onclick: () => ctx.go("sessions", { id: s.id }) }, icon("scroll"), h("span", `${s.number}. ${s.title}`)))) : null)
       : h("p.small.faint", { style: { margin: 0 } }, "Nothing links here yet."));
   const relCard = relationsCard(ctx, id, page.relations || { out: [], in: [] }, playerView);
-  const vaultCard = playerView ? null : await vaultPanel(ctx, id, meta);
+  const inVault = id.startsWith("GM Vault/");
+  const vaultCard = playerView || !inVault ? null : await vaultPanel(ctx, id, meta);
+  // the GM's side of this page: a tab beside the page itself
+  const vaultList = playerView || inVault ? [] : await api.vault_for(id).catch(() => []);
+  const onVault = !playerView && !inVault && params.tab === "vault";
+  const tabs = playerView || inVault ? null : seg([["page", "Page", "book"], ["vault", vaultList.length ? `GM vault (${vaultList.length})` : "GM vault", "lock"]],
+    onVault ? "vault" : "page", (v) => ctx.go("lore", v === "vault" ? { id, tab: "vault" } : { id }));
   const onMaps = await api.pins_for_page(id).catch(() => []);
   const mapCard = onMaps.length ? card({ title: "On the map" }, h("div.link-list", onMaps.filter((x) => !(playerView && x.gm)).map((x) =>
     h("button.linkrow", { onclick: () => ctx.go("maps", { id: x.map, pin: x.pin || undefined }) }, icon("map"), h("span", x.pin ? x.name : `${x.name} (this page's map)`))))) : null;
@@ -164,33 +170,45 @@ async function pageView(ctx, root, id, params) {
         try { await api.delete_page(id); ctx.links = null; ctx.go("lore", { id: page.crumbs.length ? page.crumbs[page.crumbs.length - 1].id : "index" }); } catch (e) { toastError(e); }
       } }) : null)));
 
-  root.append(head, h("div.lore-grid", h("article.card.article", playerView ? h("div.notice.small", icon("eye"), h("div", "Player view: GM-only blocks are hidden.")) : null, article),
+  root.append(head, h("div.lore-grid", h("div.stack.sm", tabs, onVault ? vaultTab(ctx, id, meta, vaultList, names)
+    : h("article.card.article", playerView ? h("div.notice.small", icon("eye"), h("div", "Player view: GM-only blocks are hidden.")) : null, article)),
     h("aside.stack", vaultCard, mapCard, clockBox, relCard, linked, kids, boardBox, details)));
 }
 
-/** GM only. On a vault entry: its form and the sessions that use it. On any other page: the vault's entries about it. */
+const vaultFacts = (e) => {
+  const rows = VAULT_FIELDS[e.kind].filter(([k]) => e.fields[k]).map(([k, label]) => [h("dt", label), h("dd", { class: k === "secret" ? "secret" : "" }, k === "owner" ? e.owner_title : e.fields[k])]);
+  return [rows.length ? h("dl.npc-fields", rows) : null,
+    e.kind === "shop" && e.stock.length ? h("div.small.faint", e.stock.map((s) => `${s.name}${s.qty == null ? "" : ` (${s.qty})`}`).join(", ")) : null];
+};
+
+/** GM only, on a vault entry's own page: what it holds, its lore page, and the sessions that use it. */
 async function vaultPanel(ctx, id, meta) {
-  const facts = (e) => {
-    const rows = VAULT_FIELDS[e.kind].filter(([k]) => e.fields[k]).map(([k, label]) => [h("dt", label), h("dd", { class: k === "secret" ? "secret" : "" }, k === "owner" ? e.owner_title : e.fields[k])]);
-    return [rows.length ? h("dl.npc-fields", rows) : null,
-      e.kind === "shop" && e.stock.length ? h("div.small.faint", e.stock.map((s) => `${s.name}${s.qty == null ? "" : ` (${s.qty})`}`).join(", ")) : null];
-  };
-  const edit = (e) => btn("", { icon: "edit", size: "sm", kind: "ghost", title: "Edit in the vault", onclick: async () => { if (await vaultForm(e)) { ctx.links = null; ctx.go("lore", { id }); } } });
-  if (id.startsWith("GM Vault/")) {
-    const e = meta.vault ? await api.vault_entry(id).catch(() => null) : null;
-    if (!e) return null;
-    const uses = await api.vault_uses(id).catch(() => []);
-    return card({ title: `${VAULT_KINDS[e.kind][0]} in the vault`, actions: edit(e) }, h("div.stack.sm", facts(e),
-      e.about ? h("button.linkrow", { onclick: () => ctx.go("lore", { id: e.about }) }, icon("book"), h("span", `Player page: ${e.about_title}`)) : null,
-      uses.length ? h("div.link-list", uses.map((u) => h("button.linkrow", { onclick: () => ctx.go("sessions", { id: u.id, tab: "notes" }) }, icon("scroll"), h("span", `In the plan for ${u.label}`)))) : null));
-  }
-  const list = await api.vault_for(id).catch(() => []);
+  const e = meta.vault ? await api.vault_entry(id).catch(() => null) : null;
+  if (!e) return null;
+  const uses = await api.vault_uses(id).catch(() => []);
+  return card({ title: `${VAULT_KINDS[e.kind][0]} in the vault`,
+    actions: btn("", { icon: "edit", size: "sm", kind: "ghost", title: "Edit in the vault", onclick: async () => { if (await vaultForm(e)) { ctx.links = null; ctx.go("lore", { id }); } } }) },
+  h("div.stack.sm", vaultFacts(e),
+    e.about ? h("button.linkrow", { onclick: () => ctx.go("lore", { id: e.about, tab: "vault" }) }, icon("book"), h("span", `Lore page: ${e.about_title}`)) : null,
+    uses.length ? h("div.link-list", uses.map((u) => h("button.linkrow", { onclick: () => ctx.go("sessions", { id: u.id, tab: "notes" }) }, icon("scroll"), h("span", `In the plan for ${u.label}`)))) : null));
+}
+
+/** The GM vault tab of a lore page: everything in the vault about this page, and buttons to add more. Players never see any of it. */
+function vaultTab(ctx, id, meta, list, names) {
+  const again = () => { ctx.links = null; ctx.go("lore", { id, tab: "vault" }); };
   const isPerson = asList(meta.tags).some((t) => ["npc", "character", "villain"].includes(String(t).toLowerCase()));
-  return card({ title: "From the vault", actions: btn("", { icon: "plus", size: "sm", kind: "ghost", title: "Add GM-only notes about this page to the vault",
-    onclick: async () => { if (await vaultForm({ kind: isPerson ? "npc" : "blank", title: meta.title, about: id, about_title: meta.title })) ctx.go("lore", { id }); } }) },
-  list.length ? h("div.stack.sm", list.map((e) => h("div.npc-card", h("div.row.nowrap",
-    h("button.linkish.npc-name.grow", { onclick: () => ctx.go("lore", { id: e.id }) }, e.title), edit(e)), facts(e))))
-    : h("p.small.faint", { style: { margin: 0 } }, "Nothing about this page in your GM vault. Players never see what you add."));
+  const adds = (isPerson ? ["npc", "blank", "item", "shop"] : ["blank", "npc", "item", "shop"]).map((k, i) => btn(k === "blank" ? "Note" : VAULT_KINDS[k][0], { icon: "plus", size: "sm", kind: i ? "ghost" : "primary",
+    onclick: async () => { if (await vaultForm({ kind: k, title: k === "npc" || k === "blank" ? meta.title : "", about: id, about_title: meta.title })) again(); } }));
+  return h("div.stack.sm",
+    list.map((e) => card({ title: h("span", e.title, h("span.chip.sm", { style: { marginLeft: "var(--s2)" } }, VAULT_KINDS[e.kind][0])),
+      actions: h("div.row.nowrap", btn("Open", { size: "sm", kind: "ghost", onclick: () => ctx.go("lore", { id: e.id }) }),
+        btn("Edit", { icon: "edit", size: "sm", onclick: async () => { if (await vaultForm(e)) again(); } })) },
+    h("div.stack.sm", vaultFacts(e), e.notes ? h("div.article", render(e.notes, { autoLink: true, linkNames: names, selfId: e.id })) : null,
+      Object.values(e.fields).some(Boolean) || e.notes || e.stock?.length ? null : h("p.small.faint", { style: { margin: 0 } }, "Nothing filled in yet.")))),
+    card(null, h("div.stack.sm",
+      h("p.small.muted", { style: { margin: 0 } }, list.length ? "Add something else about this page:" : `Nothing about ${meta.title} in your GM vault yet. Add your side of it: what they look and sound like, what they want, what they're hiding.`),
+      h("div.row", adds),
+      h("p.tiny.faint", { style: { margin: 0 } }, "Only you see the vault. Nothing here is written on the page or shown to players."))));
 }
 
 /** Who this page is tied to and how: its own relationships (editable here) and other pages' that point at it. */

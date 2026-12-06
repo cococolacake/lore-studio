@@ -226,6 +226,9 @@ def expand(camp, text, sid=None):
             been = [session_label(s) for s, _ in uses(camp, e["id"]) if s["id"] != sid]
             lines += [f"Where: {', '.join(e['maps'])}"] if e["maps"] else []
             lines += [f"Visited: {', '.join(been)}"] if been else []
+            here = next((session_label(s) for s in camp.sessions() if s["id"] == sid), None)
+            sold = [x.split(": sold ", 1)[1] for x in e["sold"] if here and x.startswith(here + ": sold ")]
+            lines += ["Sold: " + ", ".join(f"{n} ×{sold.count(n)}" if sold.count(n) > 1 else n for n in dict.fromkeys(sold))] if sold else []
             lines += [f"- {s['name']} | {s['price']} | {'' if s['qty'] is None else s['qty']}" for s in e["stock"]]
         elif e["notes"]:
             # the notes sit inside a scene: a heading of theirs mustn't start a new one, and a fence mustn't close the card

@@ -2,7 +2,7 @@
 // The plan stays Markdown (see planblocks.js); this is a second view of the same text.
 import Sortable from "./vendor/sortable.esm.js";
 import { api } from "./api.js";
-import { h, btn, clear, toast, toastError } from "./dom.js";
+import { h, btn, clear, modal, toast, toastError } from "./dom.js";
 import { icon } from "./icons.js";
 import { parsePlan, parsePage, parseBlocks, dumpPlan, dumpBlocks, frontGet, frontSet, SCENE_KINDS, sceneKind } from "./planblocks.js";
 import { vaultForm, VAULT_KINDS, VAULT_FIELDS } from "./vault.js";
@@ -41,6 +41,15 @@ const PAGE_PALETTE = [
   ["text", fenced("text")], ["Heading", "hash", fenced("text", "## Heading")], ["gm", fenced("gm")], ["callout", fenced("callout")],
   ["Table", "grid", fenced("text", "| Name | Notes |\n|---|---|\n|  |  |")], ["List of subpages", "list", fenced("text", "{{children}}")],
 ].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
+
+// {kind:Name} links that run in Foundry from live mode: [name in the block list, icon, kind, what the box asks for]
+const LINKS = [
+  ["Sound or music", "volume", "sound", "A playlist or a track in Foundry"],
+  ["Foundry scene", "flag", "scene", "A scene in Foundry"],
+  ["Monster or NPC token", "claw", "actor", "An actor in Foundry"],
+  ["Roll table", "dice", "table", "A roll table in Foundry, or a lore page tagged #table"],
+  ["Handout", "image", "handout", "One of your handouts"],
+];
 
 const autoGrows = CSS.supports("field-sizing", "content");
 const add = (el, ...kids) => el.append(...kids.flat().filter(Boolean));
@@ -120,12 +129,12 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     const filter = h("input.input.sm", { placeholder: "Find a block…", "aria-label": "Find a block" });
     const choose = async ([name, , make]) => {
       closeMenu();
-      const b = make ? make() : await pickImage();
+      const b = make ? await make() : await pickImage();
       if (b) pick(b, name);
     };
     const drawList = () => {
       const q = filter.value.trim().toLowerCase();
-      shown = [...(page ? PAGE_PALETTE : PALETTE), ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id)])].filter(([name]) => name.toLowerCase().includes(q));
+      shown = [...(page ? PAGE_PALETTE : PALETTE), ...(page ? [] : LINKS.map(([name, ic, kind, ask]) => [name, ic, () => pickLink(kind, name, ask)])), ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id)])].filter(([name]) => name.toLowerCase().includes(q));
       at = Math.min(at, Math.max(0, shown.length - 1));
       clear(list, shown.length ? shown.map((p, i) => h("button.be-menu-item", { type: "button", role: "option", class: i === at ? "on" : "", "aria-selected": i === at,
         onclick: () => choose(p), onmousemove: () => { if (at !== i) { at = i; drawList(); } } }, icon(p[1]), h("span", p[0])))
@@ -145,6 +154,22 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     menu.style.top = (r.bottom + mh + 8 > window.innerHeight && r.top - mh - 4 > 0 ? r.top - mh - 4 : r.bottom + 4) + "px";
     document.addEventListener("mousedown", outside, true);
     filter.focus();
+  }
+
+  /** Ask which sound, scene, actor, table or handout, from what Foundry and Lore Studio have. Gives a text block holding the link. */
+  async function pickLink(kind, title, ask) {
+    const [inv, tables, handouts] = await Promise.all([api.foundry_inventory().catch(() => ({})),
+      kind === "table" ? api.random_tables().catch(() => []) : [], kind === "handout" ? api.handouts().catch(() => []) : []]);
+    const names = { sound: (inv.playlists || []).flatMap((pl) => [pl.name, ...pl.sounds.map((so) => so.name)]), scene: (inv.scenes || []).map((x) => x.name),
+      actor: (inv.actors || []).map((x) => x.name), table: [...tables.map((x) => x.title), ...(inv.tables || []).map((x) => x.name)], handout: handouts.map((x) => x.title) }[kind];
+    const name = h("input.input", { list: "be-link-names", placeholder: ask, "aria-label": ask });
+    setTimeout(() => name.focus(), 50);
+    const ok = await modal(title, h("div.stack.sm", name, h("datalist#be-link-names", [...new Set(names)].map((n) => h("option", { value: n }))),
+      h("p.tiny.faint", { style: { margin: 0 } }, names.length ? "Pick one or type a name. It becomes a button in live mode."
+        : kind === "handout" ? "No handouts yet. Type the name of one you'll make." : "Foundry isn't connected, so type the name as it is in Foundry.")),
+    [{ label: "Cancel", kind: "ghost", value: false }, { label: "Add", kind: "primary", icon: "plus", value: true }]);
+    const picked = name.value.replace(/[{}]/g, "").trim();
+    return ok && picked ? { type: "text", arg: "", body: `{${kind}:${picked}}` } : null;
   }
 
   const readFile = (file) => new Promise((resolve, reject) => {
