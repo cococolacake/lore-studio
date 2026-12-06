@@ -2,11 +2,12 @@
 import { api } from "./api.js";
 import { h, clear, toast, toastError, store, confirmBox } from "./dom.js";
 import { icon, logo } from "./icons.js";
-import { applyTheme, paintBanner } from "./theme.js";
+import { applyTheme, paintBanner, cssIsLightOnly } from "./theme.js";
 import { setNative } from "./components.js";
 import { applySavedZoom } from "./zoom.js";
 import { updateNow } from "./selfupdate.js";
 import { quickSearch, installQuickSearch } from "./quicksearch.js";
+import { themeMenu, installThemeKeys } from "./themeswap.js";
 
 import home from "./pages/home.js";
 import sessions from "./pages/sessions.js";
@@ -153,7 +154,7 @@ const ctx = {
   },
 };
 window.ctx = ctx; // handy in the dev tools console
-window.addEventListener("cssthemechange", () => syncTitlebar());
+window.addEventListener("cssthemechange", () => { syncTitlebar(); renderRail(); });   // a light-only theme greys out Dark
 // A file dropped outside a drop zone must not make the window open that file instead of the app.
 for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
 
@@ -193,14 +194,18 @@ function renderRail() {
       ctx.state?.tasks?.length ? h("button.rail-btn", { title: ctx.state.tasks[0].title, "aria-label": ctx.state.tasks[0].title }, icon("refresh", "spin"), h("span.badge-dot"), h("span.lbl", "Working"), h("span.tip", ctx.state.tasks[0].title)) : null,
       ctx.boot?.campaign ? h("button.rail-btn", { onclick: () => ctx.refresh(), "aria-label": "Refresh" }, icon("refresh"), fileDot ? h("span.badge-dot") : null, h("span.lbl", "Refresh"),
         h("span.tip", fileDot ? "Files changed outside Lore Studio: refresh" : "Refresh from the files on disk")) : null,
-      h("button.rail-btn", {
-        "aria-label": base === "dark" ? "Light mode" : "Dark mode",
-        onclick: async () => {
-          const t = { ...ctx.boot.settings.theme, base: base === "dark" ? "light" : "dark" };
-          await ctx.saveSettings({ theme: t });
-          renderRail();
-        },
-      }, icon(base === "dark" ? "sun" : "moon"), h("span.lbl", base === "dark" ? "Light" : "Dark"), h("span.tip", base === "dark" ? "Light mode" : "Dark mode")),
+      ctx.boot?.css_themes?.length ? h("button.rail-btn", { onclick: (e) => themeMenu(ctx, e.currentTarget), "aria-label": "CSS themes", "aria-haspopup": "menu" },
+        icon("palette"), h("span.lbl", "Themes"), h("span.tip", `CSS themes (${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl+"}. for the next one)`)) : null,
+      cssIsLightOnly() ? h("button.rail-btn", { disabled: true, "aria-label": "Light only" },
+        icon("sun"), h("span.lbl", "Light"), h("span.tip", `${(ctx.boot.settings.theme.css || "").split("/").pop()} is light only`))
+        : h("button.rail-btn", {
+          "aria-label": base === "dark" ? "Light mode" : "Dark mode",
+          onclick: async () => {
+            const t = { ...ctx.boot.settings.theme, base: base === "dark" ? "light" : "dark" };
+            await ctx.saveSettings({ theme: t });
+            renderRail();
+          },
+        }, icon(base === "dark" ? "sun" : "moon"), h("span.lbl", base === "dark" ? "Light" : "Dark"), h("span.tip", base === "dark" ? "Light mode" : "Dark mode")),
       item(settingsPage)));
   // keep the open page's button in view when the rail scrolls
   $rail.querySelector(".nav .rail-btn.active")?.scrollIntoView({ block: "center" });
@@ -306,6 +311,7 @@ async function start() {
   }
   ctx.state = await api.state().catch(() => null);
   installQuickSearch(ctx, PAGES);
+  installThemeKeys(ctx);
   const last = store.get("page");
   if (!ctx.boot.campaign) ctx.go("welcome");
   else ctx.go(last?.id || "home", last?.params || {});

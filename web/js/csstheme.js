@@ -18,7 +18,7 @@ const base64 = (f) => new Promise((resolve, reject) => {
   r.readAsDataURL(f);
 });
 
-function swatch(t) {
+export function swatch(t) {
   const [a, b] = t.swatch || [];
   return h("span.css-sw", { style: { background: b ? `linear-gradient(135deg, ${a} 50%, ${b} 50%)` : a || "" } },
     a ? null : icon("palette"));

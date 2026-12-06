@@ -22,7 +22,11 @@ A zip can carry an optional `pack.json` to name the pack and set swatch colours:
 { "name": "Sweets", "swatches": { "Blueberry": "#5B6CFF" } }
 ```
 
-Without it, each swatch comes from the theme's `--accent` and `--bg` values. A theme that only has a light version can say so with `--theme-modes: light;` in its `:root` rule, and it's marked "Light only".
+Without it, each swatch comes from the theme's `--accent` and `--bg` values. A theme that only has a light version can say so with `--theme-modes: light;` in its `:root` rule, and it's marked "Light only". While a light-only theme is on, the app shows light and the Dark button is greyed out. Your dark choice comes back when you switch to a theme that has one.
+
+### Switching themes quickly
+
+Click **Themes** in the sidebar to list your CSS themes without opening Settings. The menu stays open so you can try one theme after another. **Surprise me** picks a random theme from the pack in use, and **Turn off theme** goes back to the built-in look. Press **Ctrl+.** (**⌘.** on a Mac) for the next theme in the pack, and **Ctrl+Shift+.** for the one before.
 
 Session notes inside the app (the plan preview and live mode) use the theme too, CSS theme included. To style them on their own, start a rule with `html[data-notes]`, for example `html[data-notes] .read { border-radius: 0; }`. Saved and printed notes keep their usual look.
 

@@ -29,6 +29,12 @@ export function appearance(ctx, root) {
   // CSS themes: made once (it listens for drops on the whole page), refreshed on every redraw
   const css = cssThemes(ctx, { getCurrent: () => theme.css || "", use: (name) => { theme.css = name; commit(); } });
   const cssCard = card({ title: "CSS themes" }, css.el);
+  // the rail's theme menu and Ctrl+. change the theme while this page is open
+  // its save carried this page's unsaved changes too, so a pending save here would only put the old theme back
+  const swapped = (e) => { clearTimeout(saveTimer); theme.css = e.detail; draw(); };
+  window.addEventListener("themeswap", swapped);
+  ctx.onLeave(() => window.removeEventListener("themeswap", swapped));
+  const lightOnlyCss = () => (ctx.boot.css_themes || []).flatMap((p) => p.themes).find((t) => t.id === theme.css && t.light_only);
 
   // Glass theme previews: the family's background, a panel and its button colour.
   const FAMILY = {
@@ -69,7 +75,8 @@ export function appearance(ctx, root) {
 
     const colours = card({ title: "Mode" }, h("div.stack",
       seg([["light", "Light", "sun"], ["dark", "Dark", "moon"]], theme.base, (v) => { theme.base = v; commit(); }),
-      theme.family === "lilac" && theme.base === "dark" ? h("p.small.faint", { style: { margin: 0 } }, "Lilac has no dark version, so this uses Cool Glass dark.") : null));
+      theme.base === "dark" && lightOnlyCss() ? h("p.small.faint", { style: { margin: 0 } }, `${lightOnlyCss().name} has no dark version, so the app shows light while it's on.`)
+        : theme.family === "lilac" && theme.base === "dark" ? h("p.small.faint", { style: { margin: 0 } }, "Lilac has no dark version, so this uses Cool Glass dark.") : null));
 
     const effects = card({ title: "Glass effects" }, h("div.stack",
       seg([["efficient", "Efficient"], ["full", "Full blur"], ["off", "Off"]], theme.glass || "efficient", (v) => { theme.glass = v; commit(); })));

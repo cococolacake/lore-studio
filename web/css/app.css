@@ -55,6 +55,8 @@ svg[aria-hidden] { width: 18px; height: 18px; flex: none; }
 }
 .rail-btn svg { width: 22px; height: 22px; }
 .rail-btn:hover { color: #fff; background: rgba(255,255,255,.06); }
+.rail-btn:disabled { opacity: .45; cursor: default; }
+.rail-btn:disabled:hover { color: var(--rail-icon); background: transparent; }
 .rail-btn.active { color: #fff; background: var(--rail-2); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 8px rgba(0,0,0,.3); }
 .rail-btn.active::after {
   content: ""; position: absolute; right: -13px; top: 50%; width: 4px; height: 18px; margin-top: -9px;
@@ -1020,6 +1022,19 @@ textarea.input.plan-editor { min-height: 0; height: calc(100vh - 330px); font-si
 .be-menu-item { display: flex; align-items: center; gap: var(--s2); border: 0; background: none; text-align: left; padding: var(--s2); border-radius: var(--r-sm); cursor: pointer; color: var(--text); font-size: 13.5px; }
 .be-menu-item svg { width: 16px; height: 16px; color: var(--text-2); flex: none; }
 .be-menu-item.on { background: var(--accent-soft); color: var(--accent-text); }
+.ts-menu { gap: 0; max-height: calc(100vh - 16px); overflow: auto; }
+.ts-menu .be-menu-item { width: 100%; }
+.ts-menu .be-menu-item:hover, .ts-menu .be-menu-item:focus-visible { background: var(--surface-2); outline: none; }
+.ts-menu .be-menu-item.on { background: var(--accent-soft); }
+.ts-menu .be-menu-item > span:not(.css-sw) { flex: 1; }
+.ts-menu .be-menu-item:disabled { opacity: .45; cursor: default; }
+.ts-menu .css-sw { width: 20px; height: 20px; border-radius: var(--r-xs, 6px); }
+.ts-menu .css-sw svg { width: 12px; height: 12px; }
+.ts-pack > summary { list-style: none; }
+.ts-pack > summary::-webkit-details-marker { display: none; }
+.ts-pack[open] > summary { color: var(--accent-text); }
+.ts-pack > button.be-menu-item { padding-left: var(--s6); }
+.ts-foot { display: flex; flex-direction: column; margin-top: var(--s1); padding-top: var(--s1); border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .be-grip, .be-del { transition: none; } }
 
 /* live mode */
