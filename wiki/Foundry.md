@@ -16,6 +16,10 @@ https://github.com/cococolacake/lore-studio/releases/latest/download/module.json
 
 Roll Foundry's tables, look up monsters' stat blocks and drop their tokens on the scene, move the players to another scene, and play or stop music. Write `{actor:Goblin}`, `{table:Wild Magic}`, `{scene:The Cellar}`, `{sound:Rain}` or `{handout:Wanted poster}` in a plan, and they become one-click links while you run it.
 
+### Cues
+
+A **Foundry cue** block in a plan does several things with one click in live mode: move the players to a scene, play or stop a playlist or a track, roll a table, place tokens. Add steps by picking from what your Foundry world has. A cue keeps working after you rename a scene or a playlist in Foundry. If something it points at was deleted, the rest of the cue still runs, and the plan shows which step needs a replacement. While Foundry isn't connected, cues are greyed out.
+
 ### Music
 
 The **Sounds** tab lists your Foundry playlists and their tracks.
