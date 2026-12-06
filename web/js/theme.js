@@ -2,18 +2,24 @@
 // A CSS theme (a .css file dropped into Settings > Appearance) can go on top; see csstheme.js.
 import { api } from "./api.js";
 
-let current = null;
+let current = null, wantBase = "light", wantFamily = "default", lightOnly = false;
 export const getTheme = () => current;
+/** The CSS theme in use says it has no dark version (--theme-modes: light), so the app shows light. */
+export const cssIsLightOnly = () => lightOnly;
+const LIGHT_ONLY = /--theme-modes\s*:\s*light\s*[;}]/i;   // the same test as studio/csstheme.py
+function setBase() {
+  const root = document.documentElement, base = lightOnly ? "light" : wantBase;
+  root.dataset.base = base;
+  root.dataset.family = wantFamily === "lilac" && base === "dark" ? "cool" : wantFamily;   // Lilac is light only
+}
 
 export function applyTheme(theme) {
   current = theme;
   const root = document.documentElement;
-  const base = theme.base || "light";
-  let family = theme.family || "default";
-  if (family === "lilac" && base === "dark") family = "cool";   // Lilac is light only
-  root.dataset.base = base;
+  wantBase = theme.base || "light";
+  wantFamily = theme.family || "default";
+  setBase();
   root.dataset.style = "glass";
-  root.dataset.family = family;
   root.dataset.glass = ["full", "off"].includes(theme.glass) ? theme.glass : "efficient";
   root.dataset.font = theme.font === "system" ? "system" : "geist";
   applyCss(theme.css || "");
@@ -41,6 +47,8 @@ async function applyCss(name) {
     text = cssCache.get(name);
   }
   if (token !== cssToken) return;   // another theme was picked while this one loaded
+  lightOnly = LIGHT_ONLY.test(text);
+  setBase();
   let el = document.getElementById("css-theme");
   if (!text) el?.remove();
   else {
