@@ -6,7 +6,6 @@ import { swatch } from "./csstheme.js";
 import { getTheme } from "./theme.js";
 
 const packOf = (list, id) => list.find((p) => p.themes.some((t) => t.id === id));
-const isMac = /Mac/.test(navigator.platform);
 // the theme as last applied, which includes changes Settings > Appearance hasn't saved yet
 const applied = (ctx) => getTheme() || ctx.boot.settings.theme;
 
@@ -86,6 +85,7 @@ export function themeMenu(ctx, anchor) {
 
 /** Ctrl+. (Cmd+. on a Mac) for the next theme in the pack in use, with Shift for the one before. Not while typing. */
 export function installThemeKeys(ctx) {
+  const isMac = /Mac/.test(navigator.platform);
   let shown = null;
   document.addEventListener("keydown", async (e) => {
     if (e.code !== "Period" || !(isMac ? e.metaKey : e.ctrlKey) || e.altKey) return;

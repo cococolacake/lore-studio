@@ -20,7 +20,8 @@ def run(expr):
     script = (f'import {{ nextTheme, surprise }} from "{(ROOT / "web/js/themeswap.js").as_uri()}";\n'
               f"const list = {json.dumps(LIST)};\n"
               f"process.stdout.write(JSON.stringify({expr}));")
-    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 
 
