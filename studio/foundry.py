@@ -32,7 +32,8 @@ NEEDS = {"actor_data": "0.8.0", "actor_packs": "0.8.0", "pack_actor": "0.8.0", "
          "character": "0.8.0", "character_fix": "0.8.2",
          "character_features": "0.8.6", "character_features_fix": "0.8.8",
          "playlist_step": "0.12.0", "playlist_mode": "0.12.0", "sound_volume": "0.12.0", "preview_sound": "0.12.0",
-         "fabricate_systems": "0.17.0", "fabricate_search": "0.17.0", "fabricate_resolve": "0.17.0", "fabricate_apply": "0.17.0"}
+         "fabricate_systems": "0.17.0", "fabricate_search": "0.17.0", "fabricate_resolve": "0.17.0", "fabricate_apply": "0.17.0",
+         "buyers": "0.18.0", "sell_item": "0.18.0"}
 
 
 def _ver(v):
