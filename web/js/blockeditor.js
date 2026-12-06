@@ -179,7 +179,8 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       onclick: async () => { const e = await vaultForm({ kind: k }); if (e) { await loadVault(); addRef(e.id); } } }))), shelfList);
   function drawShelf() {
     clear(shelfList, vaultList?.length ? vaultList.map((e) => {
-      const chip = h("button.be-chip", { type: "button", title: "Drag into a scene, or click to add it where the cursor last was", onclick: () => addRef(e.id) }, icon(VAULT_KINDS[e.kind][1]), h("span", e.title));
+      const chip = h("button.be-chip", { type: "button", title: `${e.maps?.length ? `On the map: ${e.maps.join(", ")}. ` : ""}Drag into a scene, or click to add it where the cursor last was`,
+        onclick: () => addRef(e.id) }, icon(VAULT_KINDS[e.kind][1]), h("span", e.title), e.maps?.length ? icon("map") : null);
       chip._block = { type: "vault", arg: e.id, body: "" };
       return chip;
     }) : h("p.small.faint", { style: { margin: 0 } }, vaultList ? "Nothing here yet. Make an NPC, an item or a shop, then drop it into a scene." : "Loading…"));

@@ -97,3 +97,16 @@ def test_live_mode_cards_are_kept_in_the_vault_not_on_the_player_page(a):
     a.save_npc_card("Jane Roe", {"persona": "Sly"})                                # a second save edits the same entry
     assert len(a.vault_list()) == 1 and a.npc_cards(["Jane Roe"])[0]["look"] == "Scarred chin"
     assert a.save_npc_card(entry["id"], {"voice": "Low"})["voice"] == "Low" and a.npc_cards(["Jane Roe"])[0]["voice"] == "Low"
+
+
+def test_a_shop_pinned_on_a_map_says_where_it_is_and_who_has_been(a):
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor", "stock": [{"name": "Rope", "price": "1 gp", "qty": 2}]})
+    m = a.new_map("Harbour")
+    a.save_pin(m["id"], {"name": "The Rusty Anchor", "x": 0.4, "y": 0.6, "page": shop["id"]})
+    assert a.vault_entry(shop["id"])["maps"] == ["Harbour"]
+    s3, s7 = camp.create_session("Arrival", 3), camp.create_session("Back again", 7)
+    a.save_plan(s3, f"## Docks\n:::vault {shop['id']}\n:::\n")
+    a.save_plan(s7, f"## Docks\n:::vault {shop['id']}\n:::\n")
+    html = a.live_scene(s7, "s1")
+    assert "<dt>Where</dt><dd>Harbour</dd>" in html and "<dt>Visited</dt><dd>Session 3</dd>" in html

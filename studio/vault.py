@@ -20,7 +20,7 @@ A plan points at an entry with a :::vault block. Lines inside it change a field 
 """
 import re
 
-from . import claude, frontmatter, recaps
+from . import claude, frontmatter, maps, recaps
 from .campaign import CampaignError
 
 ROOT = "GM Vault"
@@ -86,6 +86,7 @@ def entry(camp, pid):
         stock, sold = _stock(body)
         owner = out["fields"]["owner"]
         out.update({"stock": stock, "sold": sold, "restocks": bool(meta.get("restocks")), "notes": _notes(body),
+                    "maps": sorted({p["name"] for p in maps.pins_for_page(camp, pid)}),
                     "owner_title": camp._title_of(owner) if owner and (camp.lore / (owner + ".md")).exists() else owner})
     return out
 
@@ -191,6 +192,7 @@ def expand(camp, text, sid=None):
         lines = [f"{k.capitalize()}: {v}" for k, v in fields.items() if v]
         if e["kind"] == "shop":
             been = [session_label(s) for s, _ in uses(camp, e["id"]) if s["id"] != sid]
+            lines += [f"Where: {', '.join(e['maps'])}"] if e["maps"] else []
             lines += [f"Visited: {', '.join(been)}"] if been else []
             lines += [f"- {s['name']} | {s['price']} | {'' if s['qty'] is None else s['qty']}" for s in e["stock"]]
         elif e["notes"]:
