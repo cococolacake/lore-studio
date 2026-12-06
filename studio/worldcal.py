@@ -308,6 +308,40 @@ def format_range(cal, a, b=None):
     return f"{format_date(cal, a)} – {format_date(cal, b)}"
 
 
+def _typed_year(cal, text, near):
+    """The year a typed '1272 AC' means: the one whose label reads the same, or failing that has the same number, nearest `near`."""
+    m = re.match(r"(\d+)\s*(.*)$", text.strip())
+    if not m:
+        return None
+    shown = int(m.group(1))
+    tries = {shown, 1 - shown, *(shown + e["start"] - 1 for e in cal["eras"] if not e["negative"])}
+    same = [y for y in tries if year_label(cal, y).lower() == f"{shown} {m.group(2).strip()}".strip().lower()]
+    number = [y for y in tries if year_label(cal, y).split()[0] == str(shown)]
+    return min(same or number or [shown], key=lambda y: abs(y - near))
+
+
+def parse_range(cal, text):
+    """Read a typed in-world date back onto the calendar: '5th of Thaw, 1042', '3rd – 5th of Thaw', '29 Deepwinter - 2 Thaw 1042'.
+    Returns (first day, last day or None), or None when it isn't a date this calendar knows. A part with no month or year
+    takes them from the other part, and a date with no year at all is in the current year."""
+    months = "|".join(re.escape(m["name"]) for m in sorted(cal["months"], key=lambda m: -len(m["name"])))
+    part = re.compile(rf"^(?:[^\d,]+,\s*)?(\d+)(?:st|nd|rd|th)?(?:\s+of)?(?:\s+({months}))?(?:,?\s+(\d+.*))?$", re.I)
+    found = [part.match(p.strip()) for p in re.split(r"\s*(?:[–—]|\s-\s|\bto\b)\s*", (text or "").strip())]
+    if not 1 <= len(found) <= 2 or not all(found) or not found[-1].group(2):
+        return None
+    names = [m["name"].lower() for m in cal["months"]]
+    out, month, year = [], None, None
+    for f in reversed(found):               # the last part is the full one: '3rd – 5th of Thaw, 1042'
+        month = names.index(f.group(2).lower()) if f.group(2) else month
+        year = _typed_year(cal, f.group(3), cal["current"]["y"]) if f.group(3) else year
+        y = cal["current"]["y"] if year is None else year
+        if int(f.group(1)) < 1 or int(f.group(1)) > month_length(cal, y, month):
+            return None
+        out.insert(0, {"y": y, "m": month, "d": int(f.group(1))})
+    end = out[1] if len(out) == 2 and to_days(cal, out[1]) > to_days(cal, out[0]) else None
+    return out[0], end
+
+
 def on_day(cal, s, n):
     """Whether a session (with world_date and maybe world_date_end) covers day number n."""
     a = to_days(cal, s["world_date"])

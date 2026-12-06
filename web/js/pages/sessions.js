@@ -139,7 +139,8 @@ async function editDetails(ctx, s) {
   const tags = h("input.input", { value: (s.tags || []).join(", "), placeholder: "heist, westmarch, combat" });
   const calInfo = await api.calendar().catch(() => ({}));
   let worldDate = s.world_date || null, worldEnd = s.world_date_end || null, worldChanged = false;
-  const rangeText = async () => { world.value = await api.calendar_format_range(worldDate, worldEnd); };
+  let written = world.value.trim();       // what the box said before any typing
+  const rangeText = async () => { world.value = written = await api.calendar_format_range(worldDate, worldEnd); };
   const pickBtn = calInfo.cal ? btn("", { icon: "calendar", title: "Pick the (first) day on the calendar", onclick: async () => {
     const d = await pickDate(calInfo.cal, worldDate || calInfo.cal.current, "In-world date");
     if (!d) return;
@@ -169,6 +170,11 @@ async function editDetails(ctx, s) {
   if (!r) return;
   try {
     if (dateEnd.value && date.value && dateEnd.value < date.value) return toast("The end is before the start", "Swap the played-on dates, or clear the second one.", "warn", "alert");
+    // a date typed into the box moves the session on the calendar too, when the calendar can read it
+    if (calInfo.cal && world.value.trim() !== written) {
+      const typed = world.value.trim() ? await api.calendar_parse_range(world.value) : { date: null, end: null };
+      if (typed) { worldDate = typed.date; worldEnd = typed.end; worldChanged = true; }
+    }
     if (worldChanged) await api.set_session_world_date(s.id, worldDate, worldEnd);
     await api.update_session(s.id, { title: title.value.trim() || s.title, number: number.value === "" ? null : Number(number.value), date: date.value,
       date_end: date.value && dateEnd.value > date.value ? dateEnd.value : "", in_world_date: world.value.trim(), tags: asTags(tags.value) });
