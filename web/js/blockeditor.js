@@ -88,7 +88,8 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     t.insertBefore(btn("Undo", { size: "sm", onclick: () => { undo(); t.remove(); } }), t.lastChild);
   }
 
-  const headed = () => doc.scenes.filter((s) => s.title != null);
+  // matches the scenes Python numbers: a heading marked {intro} isn't one of them
+  const headed = () => doc.scenes.filter((s) => s.title != null && !/\bintro\b/.test(s.attrs));
   const shownScenes = () => (onlyScene == null ? doc.scenes : [headed()[onlyScene]].filter(Boolean));
   function* lists(blocks) {
     yield blocks;
@@ -215,17 +216,20 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       return add(el, h("div.be-head", h("span.be-kind", icon("book"), "From the vault"), h("b.grow", b.arg.split("/").pop()), del),
         h("p.small.faint", { style: { margin: 0 } }, vaultList ? "Not in the vault any more." : "Loading…"));
     }
-    const tweaks = new Map(b.body.split("\n").map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1].toLowerCase(), m[2]]));
+    const line = (k) => new RegExp(`^\\s*${k}\\s*:\\s*(.*)$`, "i");
+    const tweaked = (k) => b.body.split("\n").map((l) => l.match(line(k))).find(Boolean)?.[1] || "";
+    // one line changes; anything else written in the block stays as it is
     const tweak = (k, v) => {
-      if (v.trim()) tweaks.set(k, v.trim().replace(/\s+/g, " ")); else tweaks.delete(k);
-      b.body = [...tweaks].map(([key, val]) => `${key}: ${val}`).join("\n");
+      const lines = b.body.split("\n").filter((l) => !line(k).test(l) && l.trim());
+      if (v.trim()) lines.push(`${k}: ${v.trim().replace(/\s+/g, " ")}`);
+      b.body = lines.join("\n");
       changed();
     };
     const [kindName, ic] = VAULT_KINDS[e.kind];
     add(el, h("div.be-head", h("span.be-kind", icon(ic), kindName), h("b.grow", e.title),
       btn("Edit", { icon: "edit", size: "sm", kind: "ghost", title: "Change it in the vault, for every session", onclick: async () => { if (await vaultForm(e)) { await loadVault(); changed(); } } }), del),
     e.kind === "npc" ? [h("div.be-tweaks", VAULT_FIELDS.npc.map(([k, label]) => h("label.be-tweak", h("span", label),
-      h("input.be-label", { value: tweaks.get(k) || "", placeholder: e.fields[k] || "Not set", onfocus: snapshot, oninput: (ev) => tweak(k, ev.target.value) })))),
+      h("input.be-label", { value: tweaked(k), placeholder: e.fields[k] || "Not set", onfocus: snapshot, oninput: (ev) => tweak(k, ev.target.value) })))),
     h("p.tiny.faint", { style: { margin: 0 } }, "Type over a line to change it for this session only.")]
       : h("p.small.faint", { style: { margin: 0 } }, e.kind === "shop"
         ? [e.owner_title ? `Run by ${e.owner_title}. ` : "", `${e.stock.length} thing${e.stock.length === 1 ? "" : "s"} for sale.`]
@@ -245,6 +249,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     const acts = b.steps || (b.steps = parseCue(b.body));
     const write = (redraw) => { b.body = dumpCue(acts); if (redraw) draw(); changed(); };
     const row = (a) => {
+      if (a.raw) return h("div.be-cue-row", h("code.grow.small", a.raw), btn("", { icon: "x", size: "sm", kind: "ghost", title: "Remove this line", onclick: () => { snapshot(); acts.splice(acts.indexOf(a), 1); write(true); } }));
       const kind = h("select.select.sm", { "aria-label": "What to do", onchange: () => { snapshot(); Object.assign(a, kind.value === "stopall" ? { do: "stopall" } : { do: kind.value, name: "", id: "" }); write(true); } },
         [...Object.entries(CUE_VERBS).map(([k, [label]]) => [k, label]), ["stopall", "Stop all sound"]].map(([k, label]) => h("option", { value: k, selected: k === a.do }, label)));
       let pick = null, note = null;
@@ -415,7 +420,6 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     for (const s of sortables) s.destroy();
     const scenes = h("div.be-scenes", shownScenes().map(sceneEl));
     const hasAlways = doc.scenes.some((s) => sceneKind(s.attrs) === "always");
-    if (page && !doc.scenes.length) doc.scenes.push({ title: null, attrs: "", blocks: [] });
     const whole = onlyScene == null && !page;
     clear(root, vault ? shelf : null, whole ? details() : null, scenes,
       whole ? h("div.row", btn("Add a scene", { icon: "plus", size: "sm", onclick: () => mutate(() => { doc.scenes.push(focusOn = { title: "New Scene", attrs: "", blocks: [] }); }) }),
@@ -438,8 +442,9 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
   }
 
   root.addEventListener("focusin", (e) => { const l = e.target.closest(".be-block")?.parentElement; if (l?._arr) lastArr = l._arr; });
-  root.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  root.addEventListener("dragover", (e) => { if (sid && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
   root.addEventListener("drop", async (e) => {
+    if (!sid) return;
     const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
     e.preventDefault();
@@ -448,7 +453,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     if (made.length) mutate(() => arr.push(...made));
   });
   const undoKey = (e) => {
-    if (!root.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.shiftKey || e.target.closest?.("input, textarea, select")) return;
+    if (!root.isConnected || root.hidden || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.shiftKey || e.target.closest?.("input, textarea, select")) return;
     e.preventDefault();
     undo();
   };
@@ -482,7 +487,6 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
         }
       });
     },
-    undo,
     destroy() { closeMenu(); document.removeEventListener("keydown", undoKey); for (const s of sortables) s.destroy(); shelfSortable?.destroy(); },
   };
 }

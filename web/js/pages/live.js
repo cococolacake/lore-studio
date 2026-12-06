@@ -147,7 +147,12 @@ export default {
       // cards from the GM vault: the name opens its page beside the scene, and a shop sells from its stock
       doc.querySelectorAll(".vcard[data-vault]").forEach((cardEl) => {
         const pid = cardEl.dataset.vault;
-        cardEl.querySelector(".nm").addEventListener("click", () => showPage(pid));
+        const nm = cardEl.querySelector(".nm");
+        nm.tabIndex = 0;
+        nm.setAttribute("role", "button");
+        nm.title = "Open its page beside the scene";
+        nm.addEventListener("click", () => showPage(pid));
+        nm.addEventListener("keydown", (e) => { if (e.key === "Enter") showPage(pid); });
         cardEl.querySelectorAll(".stock li:not(.out)").forEach((li) => {
           const sell = doc.createElement("button");
           sell.className = "sellbtn";
@@ -206,7 +211,9 @@ export default {
       try {
         const p = await api.plan(sid);
         planVersion = p.version;
-        editor = blockEditor({ text: p.text, sid, vault: true, onlyScene: p.scenes.findIndex((x) => x.id === sc.id),
+        const n = p.scenes.findIndex((x) => x.id === sc.id);
+        if (n < 0) return toast("This scene isn't in the plan any more", "Open the plan to edit it.", "warn", "alert");
+        editor = blockEditor({ text: p.text, sid, vault: true, onlyScene: n,
           onChange: (t) => { unsaved = t; clearTimeout(saveTimer); saveTimer = setTimeout(() => saveEdit().catch(toastError), 600); } });
         clear(main, editor.el);
         clear(rearrangeBtn, icon("check"), "Done");
@@ -356,7 +363,7 @@ export default {
     document.addEventListener("keydown", keys);
     ctx.onLeave(() => document.removeEventListener("keydown", keys));
     function keys(e) {
-      if (e.target.closest("input, textarea")) return;
+      if (e.target.closest("input, textarea, select, .be")) return;
       if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); nextBtn.click(); }
       if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prevBtn.click(); }
       if (e.key === "n") { e.preventDefault(); noteIn.focus(); }

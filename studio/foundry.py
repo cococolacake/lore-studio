@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from . import plans, settings
+from .recaps import strip_gm
 from .paths import APP_DIR
 
 MODULE_DIR = APP_DIR / "foundry" / "lore-studio-bridge"
@@ -152,7 +153,7 @@ def md_to_html(md, player_safe=True):
     """Lore Studio Markdown -> plain HTML for a Foundry journal page."""
     md = (md or "").replace("\r\n", "\n")
     if player_safe:
-        md = re.sub(r"(?ms)^:::[ \t]*gm\b.*?^:::[ \t]*$\n?", "", md)
+        md = strip_gm(md)
     md = re.sub(r"\{\{\s*\w+\s*\}\}", "", md)
     md = re.sub(r"\{t:\d{1,2}:\d{2}:\d{2}\}\s?", "", md)
     md = re.sub(r"(?m)^#{1,2}\s+", "### ", md)

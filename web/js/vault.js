@@ -73,9 +73,12 @@ export async function vaultForm(entry) {
     field("Player page (optional)", aboutIn, hits),
     h("p.tiny.faint", { style: { margin: 0 } }, "Kept in the GM Vault folder. Players never see it, and nothing here changes the player page.")),
   [{ label: "Cancel", kind: "ghost", value: false }, { label: "Save", kind: "primary", icon: "check", value: true }]);
-  if (!ok || !name.value.trim()) return null;
-  try {
-    return await api.vault_save({ id: entry.id, kind, title: name.value, about: aboutIn.value.trim() ? about || entry.about || "" : "",
-      fields: Object.fromEntries(VAULT_FIELDS[kind].map(([k]) => [k, inputs[k].value])), notes: notes.value, stock: readStock(), restocks: restocks.checked });
-  } catch (e) { toastError(e); return null; }
+  if (!ok) return null;
+  const typed = { id: entry.id, kind, title: name.value, about: aboutIn.value.trim() ? about || entry.about || "" : "", about_title: aboutIn.value.trim(),
+    fields: Object.fromEntries(VAULT_FIELDS[kind].map(([k]) => [k, inputs[k].value])), notes: notes.value, stock: readStock(), restocks: restocks.checked };
+  if (!name.value.trim()) {
+    toast("Give it a name", "", "warn", "alert", 3000);
+    return vaultForm(typed);          // the form again, with everything typed so far
+  }
+  try { return await api.vault_save(typed); } catch (e) { toastError(e); return null; }
 }

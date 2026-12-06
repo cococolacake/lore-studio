@@ -15,18 +15,25 @@ import { api } from "./api.js";
 export const CUE_VERBS = { scene: ["Go to", "scenes"], play: ["Play", "playlists"], stop: ["Stop", "playlists"], roll: ["Roll", "tables"], place: ["Place", "actors"] };
 const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+/** A cue's lines as steps. A line that isn't a step is kept as {raw}, so writing the steps back never drops what you typed. */
 export function parseCue(body) {
   const out = [];
   for (const ln of (body || "").split("\n")) {
     if (/^\s*stop all\s*$/i.test(ln)) { out.push({ do: "stopall" }); continue; }
-    const m = ln.match(/^\s*(scene|play|stop|roll|place)\s*:\s*(.*?)(?:\s+x(\d+))?(?:\s+#(\S+))?\s*$/i);
-    if (m && m[2]) out.push({ do: m[1].toLowerCase(), name: m[2], id: m[4] || "", ...(m[1].toLowerCase() === "place" ? { count: Math.max(1, Number(m[3] || 1)) } : {}) });
+    const m = ln.match(/^\s*(scene|play|stop|roll|place)\s*:\s*(.*?)(?:\s+#(\S+))?\s*$/i);
+    if (!m || !m[2]) { if (ln.trim()) out.push({ raw: ln }); continue; }
+    const a = { do: m[1].toLowerCase(), name: m[2], id: m[3] || "" };
+    if (a.do === "place") {
+      const n = a.name.match(/^(.*\S)\s+x(\d+)$/);      // only tokens come in numbers: "Level x2" is a scene's name
+      Object.assign(a, { name: n ? n[1] : a.name, count: n ? Math.max(1, Number(n[2])) : 1 });
+    }
+    out.push(a);
   }
   return out;
 }
 
 export function dumpCue(actions) {
-  return actions.filter((a) => a.do === "stopall" || a.name).map((a) => (a.do === "stopall" ? "stop all"
+  return actions.filter((a) => a.raw || a.do === "stopall" || a.name).map((a) => a.raw ?? (a.do === "stopall" ? "stop all"
     : `${a.do}: ${a.name.replace(/\s+/g, " ").trim()}${a.do === "place" && a.count > 1 ? ` x${a.count}` : ""}${a.id ? ` #${a.id}` : ""}`)).join("\n");
 }
 
@@ -40,15 +47,15 @@ export function choices(inv, verb) {
 /** What a line points at now: by its id, else by its name. null when Foundry has neither. */
 export function resolve(inv, a) {
   const all = choices(inv, a.do);
-  return (a.id && all.find((x) => x.id === a.id)) || all.find((x) => norm(x.name) === norm(a.name)) || null;
+  // a name typed by hand can end in "#2" itself, which reads as an id
+  const names = [a.name, a.id ? `${a.name} #${a.id}` : a.name].map(norm);
+  return (a.id && all.find((x) => x.id === a.id)) || all.find((x) => names.includes(norm(x.name))) || null;
 }
-
-export const cueLabel = (a) => (a.do === "stopall" ? "Stop all sound" : `${CUE_VERBS[a.do][0]} ${a.name}${a.count > 1 ? ` ×${a.count}` : ""}`);
 
 /** Run every line that can run. Returns the names it couldn't find, so one missing sound doesn't stop the rest. */
 export async function runCue(inv, actions) {
   const missing = [];
-  for (const a of actions) {
+  for (const a of actions.filter((x) => !x.raw)) {
     const t = a.do === "stopall" ? {} : resolve(inv, a);
     if (!t) { missing.push(a.name); continue; }
     if (a.do === "stopall") await api.foundry_stop_sounds();

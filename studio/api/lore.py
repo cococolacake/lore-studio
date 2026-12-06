@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from .. import banners, playersite, maps, recipes, vault
+from .. import banners, campaign, playersite, maps, recipes, vault
 from ..util import Task, open_in_explorer
 
 
@@ -166,7 +166,7 @@ class LoreApi:
             except Exception:
                 continue
             if pid in about:
-                card.update(about[pid]["fields"])
+                card.update({k: v for k, v in about[pid]["fields"].items() if v})
             out.append(card)
         return out
 
@@ -175,7 +175,9 @@ class LoreApi:
         c = self._camp()
         e = vault.entry(c, pid) if pid.startswith(vault.ROOT + "/") else next((x for x in vault.for_page(c, pid) if x["kind"] == "npc"), None)
         e = e or {"kind": "npc", "title": c.read_page(pid)["meta"]["title"], "about": pid, "fields": {}}
-        vault.save(c, {**e, "kind": "npc", "fields": {**e["fields"], **{k: v for k, v in (fields or {}).items() if k in c.CARD_FIELDS}}})
+        if e["kind"] != "npc":
+            raise campaign.CampaignError(f"{e['title']} is in the vault as {vault.NAMES[e['kind']].lower()}, so it has no NPC card.")
+        vault.save(c, {**e, "fields": {**e["fields"], **{k: v for k, v in (fields or {}).items() if k in c.CARD_FIELDS}}})
         return self.npc_cards([pid])[0]
 
     def random_tables(self):

@@ -30,6 +30,7 @@ NAMES = {"npc": "NPC", "item": "Item", "shop": "Shop", "blank": "Note"}
 REF = re.compile(r"^:::[ \t]*vault[ \t]+(.+?)[ \t]*\n((?:(?!:::).*\n)*?):::[ \t]*$", re.M)
 STOCK = re.compile(r"^\s*[-*]\s+(.+)$")
 SOLD = "## Sold"
+SOLD_AT = re.compile(r"^## Sold[ \t]*$", re.M)
 
 
 def _one_line(v):
@@ -48,27 +49,56 @@ def _read(camp, pid):
     return meta, body.replace("\r\n", "\n")
 
 
+def _parts(body):
+    """A shop's body in three: what's above "## Sold", the sales listed under it, and anything else from there on
+    (words under the heading that aren't sales, later headings), which is kept as written."""
+    m = SOLD_AT.search(body)
+    if not m:
+        return body, [], ""
+    sold, rest, lines = [], [], body[m.end():].split("\n")
+    for i, ln in enumerate(lines):
+        if re.match(r"^#{1,6}\s", ln):
+            rest += lines[i:]
+            break
+        hit = STOCK.match(ln)
+        if hit:
+            sold.append(hit.group(1).strip())
+        else:
+            rest.append(ln)
+    return body[:m.start()], sold, "\n".join(rest).strip()
+
+
 def _stock(body):
-    """(stock, sold) from a shop's body: the list before "## Sold", and the lines under it."""
-    head, _, sold = body.partition(SOLD)
+    """(stock, sold) from a shop's body: the list above "## Sold", and the sales under it."""
+    head, sold, _ = _parts(body)
     stock = []
     for ln in head.split("\n"):
         m = STOCK.match(ln)
         if m:
             name, price, qty = ([x.strip() for x in m.group(1).split("|")] + ["", ""])[:3]
-            stock.append({"name": name, "price": price, "qty": int(qty) if qty.isdigit() else None})
-    return stock, [m.group(1).strip() for m in map(STOCK.match, sold.split("\n")) if m]
+            stock.append({"name": name, "price": price, "qty": int(qty) if re.fullmatch(r"[0-9]+", qty) else None})
+    return stock, sold
 
 
 def _notes(body):
-    """A shop's body without its stock list and sales."""
-    return "\n".join(ln for ln in body.partition(SOLD)[0].split("\n") if not STOCK.match(ln)).strip()
+    """A shop's notes: its body above "## Sold", without the stock list."""
+    return "\n".join(ln for ln in _parts(body)[0].split("\n") if not STOCK.match(ln)).strip()
 
 
-def _shop_body(notes, stock, sold):
-    rows = [" | ".join(x for x in [_one_line(s["name"]), _one_line(s.get("price")), "" if s.get("qty") is None else str(s["qty"])]).rstrip(" |")
-            for s in stock if _one_line(s.get("name"))]
-    return "\n\n".join(x for x in [notes.strip(), "\n".join(f"- {r}" for r in rows), "\n".join([SOLD, *(f"- {x}" for x in sold)]) if sold else ""] if x) + "\n"
+def _cell(v):
+    return _one_line(v).replace("|", "/")      # | is what splits a stock line
+
+
+def _shop_body(notes, stock, sold, rest=""):
+    rows = [" | ".join(x for x in [_cell(s["name"]), _cell(s.get("price")), "" if s.get("qty") is None else str(s["qty"])]).rstrip(" |")
+            for s in stock if _cell(s.get("name"))]
+    return "\n\n".join(x for x in [notes.strip(), "\n".join(f"- {r}" for r in rows),
+                                   "\n".join([SOLD, *(f"- {x}" for x in sold)]) if sold else "", rest] if x) + "\n"
+
+
+def _title(camp, pid):
+    """A page's title, or None if there's no such page."""
+    return next((p["title"] for p in camp.pages() if p["id"] == pid), None)
 
 
 def entry(camp, pid):
@@ -79,14 +109,14 @@ def entry(camp, pid):
     kind = meta.get("vault") if meta.get("vault") in KINDS else "blank"
     about = str(meta.get("about") or "")
     out = {"id": pid, "title": str(meta.get("title") or pid.rsplit("/", 1)[-1]), "kind": kind, "about": about,
-           "about_title": camp._title_of(about) if about else "",
+           "about_title": _title(camp, about) or about,
            "fields": {k: _one_line(meta.get(k)) for k in KINDS[kind][1]}, "notes": body.strip()}
     if kind == "shop":
         stock, sold = _stock(body)
         owner = out["fields"]["owner"]
         out.update({"stock": stock, "sold": sold, "restocks": bool(meta.get("restocks")), "notes": _notes(body),
                     "maps": sorted({p["name"] for p in maps.pins_for_page(camp, pid)}),
-                    "owner_title": camp._title_of(owner) if owner and (camp.lore / (owner + ".md")).exists() else owner})
+                    "owner_title": _title(camp, owner) or owner})
     return out
 
 
@@ -119,7 +149,8 @@ def save(camp, data):
     notes = str(data.get("notes") or "").replace("\r\n", "\n")
     if kind == "shop":
         meta["restocks"] = bool(data.get("restocks")) or None
-        body = _shop_body(notes, data.get("stock") or [], _stock(body)[1])
+        _, sold, rest = _parts(body)
+        body = _shop_body(notes, data.get("stock") or [], sold, rest)
     else:
         body = notes.strip() + "\n" if notes.strip() else ""
     camp.write_page(pid, meta, body)
@@ -129,6 +160,8 @@ def save(camp, data):
 def sell(camp, pid, item, session=""):
     """One of an item sold. A shop that restocks keeps its numbers; either way the sale is noted."""
     meta, body = _read(camp, pid)
+    if meta.get("vault") != "shop":
+        raise CampaignError("Only a shop sells things.")
     stock, sold = _stock(body)
     row = next((s for s in stock if s["name"] == item), None)
     if not row:
@@ -138,7 +171,7 @@ def sell(camp, pid, item, session=""):
     if row["qty"] is not None and not meta.get("restocks"):
         row["qty"] -= 1
     sold.append(f"{session}: sold {item}" if session else f"Sold {item}")
-    camp.write_page(pid, meta, _shop_body(_notes(body), stock, sold))
+    camp.write_page(pid, meta, _shop_body(_notes(body), stock, sold, _parts(body)[2]))
     return entry(camp, pid)
 
 
@@ -188,14 +221,15 @@ def expand(camp, text, sid=None):
         fields = {**e["fields"], **_tweaks(m.group(2), e["kind"])}
         if e["kind"] == "shop":
             fields["owner"] = e["owner_title"] if fields["owner"] == e["fields"]["owner"] else fields["owner"]
-        lines = [f"{k.capitalize()}: {v}" for k, v in fields.items() if v]
+        lines = [f"{k.capitalize()}: {v}" for k, v in fields.items() if v]   # a blank line then ends the card's facts
         if e["kind"] == "shop":
             been = [session_label(s) for s, _ in uses(camp, e["id"]) if s["id"] != sid]
             lines += [f"Where: {', '.join(e['maps'])}"] if e["maps"] else []
             lines += [f"Visited: {', '.join(been)}"] if been else []
             lines += [f"- {s['name']} | {s['price']} | {'' if s['qty'] is None else s['qty']}" for s in e["stock"]]
         elif e["notes"]:
-            lines += ["", e["notes"]]
+            # the notes sit inside a scene: a heading of theirs mustn't start a new one, and a fence mustn't close the card
+            lines += ["", *(re.sub(r"^#{1,2}\s", "### ", ln) for ln in e["notes"].split("\n") if not ln.startswith(":::"))]
         return "\n".join([f":::card {e['title'].replace('|', '/')} | {NAMES[e['kind']]} | {e['id']}", *lines, ":::"])
     return REF.sub(card, text.replace("\r\n", "\n"))
 
@@ -224,7 +258,7 @@ def draft(camp, kind, title, about="", opener=None):
     """Claude or a local model drafts an entry's fields (and a shop's stock) from the player page it's about and matching lore."""
     kind = kind if kind in KINDS and kind != "blank" else "npc"
     pages = recaps.relevant_pages(camp, title, False)[:6]
-    if about and (camp.lore / (about + ".md")).exists():
+    if _title(camp, about):
         page = camp.read_page(about)
         pages = [(page["meta"]["title"], page["body"]), *[p for p in pages if p[0] != page["meta"]["title"]]]
     known = "\n\n".join(f"<page title=\"{t}\">\n{b[:3000]}\n</page>" for t, b in pages) or "(Nothing is written about it yet.)"

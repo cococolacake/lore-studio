@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from . import clocks as clocks_mod, handouts as handouts_mod, maps as maps_mod, timeline as timeline_mod, worldcal
+from .campaign import VAULT
 from .recaps import strip_gm
 
 TEMPLATE = Path(__file__).resolve().parent / "site"
@@ -126,7 +127,7 @@ def build(camp, out_dir=None, opts=None, log=print):
             pins = [{"name": p["name"], "x": p["x"], "y": p["y"], "page": p.get("page") if p.get("page") in ok else None,
                      "map": p.get("map"), "color": p.get("color"), "icon": p.get("icon") or "", "size": p.get("size") or "m",
                      "label": p.get("label") or "hover", "zmin": p.get("zmin"), "zmax": p.get("zmax"), "note": p.get("note") or ""}
-                    for p in full["pins"] if not p.get("gm")]
+                    for p in full["pins"] if not p.get("gm") and not (p.get("page") or "").startswith(VAULT + "/")]
             maps.append({"id": m["id"], "name": full["name"], "image": src, "page": full.get("page") if full.get("page") in ok else None, "pins": pins})
         ids = {m["id"] for m in maps}
         for m in maps:

@@ -11,13 +11,14 @@ if (pages) {
 }
 if (cue != null) {
   const acts = parseCue(cue);
-  process.stdout.write(JSON.stringify({ acts, text: dumpCue(acts), found: acts.map((a) => (a.do === "stopall" ? "all" : resolve(inv, a)?.name ?? null)) }));
+  process.stdout.write(JSON.stringify({ acts, text: dumpCue(acts), found: acts.filter((a) => !a.raw).map((a) => (a.do === "stopall" ? "all" : resolve(inv, a)?.name ?? null)) }));
   process.exit(0);
 }
 const out = texts.map((t) => {
   const doc = parsePlan(t);
   const types = (bs) => bs.map((b) => (b.type === "columns" ? ["columns", b.cols.map((c) => [c.title, types(c.blocks)])] : b.type));
   let front = frontSet(doc.front, "title", 'Tide & "Bone"');
+  front = frontSet(front, "eyebrow", "1984");
   front = frontSet(front, "lede", "A new line.");
   return { text: dumpPlan(doc), scenes: doc.scenes.map((s) => [s.title, sceneKind(s.attrs), types(s.blocks)]),
     title: frontGet(doc.front, "title"), retitled: dumpPlan({ ...doc, front }) };

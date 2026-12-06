@@ -93,7 +93,9 @@ export function parsePlan(text) {
 
 /** A lore page's body as one run of blocks, in the shape parsePlan gives: headings stay text, since a page has no scenes. */
 export function parsePage(text) {
-  return { front: "", hasFront: false, scenes: [{ title: null, attrs: "", blocks: parseBlocks(text) }] };
+  // a lore page's pictures are plain Markdown lines; only plans have a picture block
+  const blocks = parseBlocks(text).map((b) => (b.type === "image" ? { type: "text", arg: "", body: dumpBlocks([b]) } : b));
+  return { front: "", hasFront: false, scenes: [{ title: null, attrs: "", blocks }] };
 }
 
 export function dumpPlan(doc) {
@@ -116,12 +118,15 @@ export function frontGet(front, key) {
   if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
     try { return JSON.parse(raw); } catch { return raw.slice(1, -1); }
   }
+  if (raw.length >= 2 && raw.startsWith("'") && raw.endsWith("'")) return raw.slice(1, -1).replace(/''/g, "'");
   return raw;
 }
 
 export function frontSet(front, key, value) {
   value = value.replace(/\s+/g, " ").trim();
-  const line = `${key}: ${!value || PLAIN.test(value) ? value : JSON.stringify(value)}`;
+  // a title like 1984 or true is quoted, or it would be read back as a number or yes/no
+  const bare = PLAIN.test(value) && !/^(-?\d+(\.\d+)?|true|false)$/.test(value);
+  const line = `${key}: ${!value || bare ? value : JSON.stringify(value)}`;
   const rx = new RegExp(`^${key}:.*$`, "m");
   if (rx.test(front)) return value ? front.replace(rx, () => line) : front.replace(new RegExp(`^${key}:.*\\n?`, "m"), "").replace(/\n$/, "");
   return value ? (front.trim() ? `${front}\n${line}` : line) : front;

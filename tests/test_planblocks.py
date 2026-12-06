@@ -75,20 +75,22 @@ def test_session_details_edit_one_line_of_frontmatter():
     got = through_blocks([PLAN, "## Only a scene\n"])
     meta, _ = frontmatter.parse(got[0]["retitled"])
     assert meta["title"] == 'Tide & "Bone"' and meta["lede"] == "A new line." and meta["first_scene"] == 6
+    assert meta["eyebrow"] == "1984"                                              # still words, not a number
     meta, body = frontmatter.parse(got[1]["retitled"])
-    assert meta == {"title": 'Tide & "Bone"', "lede": "A new line."} and body.startswith("## Only a scene")
+    assert meta == {"title": 'Tide & "Bone"', "eyebrow": "1984", "lede": "A new line."} and body.startswith("## Only a scene")
 
 
 def test_cues_find_what_they_point_at_even_after_a_rename():
-    cue = "scene: The Tavern #s1\nplay: Old Name #p1\nstop: Rain\nplace: Goblin x3\nroll: Gone #t9\nstop all\nnot a step"
+    cue = "scene: The Tavern #s1\nplay: Old Name #p1\nstop: Rain\nplace: Goblin x3\nroll: Gone #t9\nstop all\n# not a step, but kept\nscene: Level x2"
     inv = {"scenes": [{"id": "s1", "name": "The Tavern"}], "tables": [], "actors": [{"id": "a1", "name": "goblin"}],
            "playlists": [{"id": "p1", "name": "Tavern Night", "sounds": [{"id": "x1", "name": "Rain"}]}]}
     res = subprocess.run(["node", str(ROOT / "tests" / "planblocks.mjs")], input=json.dumps({"cue": cue, "inv": inv}),
                          capture_output=True, text=True, encoding="utf-8", check=True)
     got = json.loads(res.stdout)
-    assert got["text"] == cue.rsplit("\n", 1)[0]
+    assert got["text"] == cue                                                                  # lines it doesn't know are kept
     assert got["acts"][3] == {"do": "place", "name": "Goblin", "id": "", "count": 3}
-    assert got["found"] == ["The Tavern", "Tavern Night", "Rain", "goblin", None, "all"]      # by id first, then by name
+    assert got["acts"][7] == {"do": "scene", "name": "Level x2", "id": ""}                     # only tokens come in numbers
+    assert got["found"] == ["The Tavern", "Tavern Night", "Rain", "goblin", None, "all", None]  # by id first, then by name
 
 
 def test_a_cue_renders_as_one_button():

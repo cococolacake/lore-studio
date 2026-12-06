@@ -325,10 +325,14 @@ def _cue(title, body):
         if re.match(r"^\s*stop all\s*$", ln, re.I):
             acts.append({"do": "stopall"})
             continue
-        m = re.match(r"^\s*(scene|play|stop|roll|place)\s*:\s*(.*?)(?:\s+x(\d+))?(?:\s+#(\S+))?\s*$", ln, re.I)
-        if m and m.group(2):
-            acts.append({"do": m.group(1).lower(), "name": m.group(2), "id": m.group(4) or "",
-                         **({"count": max(1, int(m.group(3) or 1))} if m.group(1).lower() == "place" else {})})
+        m = re.match(r"^\s*(scene|play|stop|roll|place)\s*:\s*(.*?)(?:\s+#(\S+))?\s*$", ln, re.I)
+        if not m or not m.group(2):
+            continue
+        act = {"do": m.group(1).lower(), "name": m.group(2), "id": m.group(3) or ""}
+        count = re.match(r"^(.*\S)\s+x(\d+)$", act["name"]) if act["do"] == "place" else None      # only tokens come in numbers
+        if count:
+            act.update(name=count.group(1), count=max(1, int(count.group(2))))
+        acts.append(act)
     says = " · ".join("Stop all sound" if a["do"] == "stopall" else f'{CUE_SAYS[a["do"]]} {a["name"]}' + (f' ×{a["count"]}' if a.get("count", 1) > 1 else "")
                       for a in acts)
     return (f'<div class="cue" data-cue="{E(json.dumps(acts))}"><span class="nm">&#9654;&#xFE0E; {inline(title) or "Cue"}</span>'
@@ -338,17 +342,21 @@ def _cue(title, body):
 def _card(arg, body):
     """A card for someone or something from the GM vault: name | what it is | its vault page (for live mode)."""
     name, sub, ref = ([x.strip() for x in arg.split("|")] + ["", ""])[:3]
-    facts, rows, rest = [], [], []
+    facts, rows, rest, top = [], [], [], True
     for ln in body:
-        m = re.match(r"^([A-Z][\w ]{0,20}):\s+(.+)$", ln) if not rest else None
-        row = re.match(r"^\s*[-*]\s+(.+)$", ln) if not rest else None
+        if top and not ln.strip():
+            top = False                 # facts and stock come first; after a blank line it's all notes
+            continue
+        m = re.match(r"^([A-Z][\w ]{0,20}):\s+(.+)$", ln) if top else None
+        row = re.match(r"^\s*[-*]\s+(.+)$", ln) if top else None
         if m:
             facts.append(f'<dt>{E(m.group(1))}</dt><dd{" class=secret" if m.group(1).lower() == "secret" else ""}>{inline(m.group(2))}</dd>')
         elif row:
             item, price, left = ([x.strip() for x in row.group(1).split("|")] + ["", ""])[:3]
             rows.append(f'<li data-item="{E(item)}"{" class=out" if left == "0" else ""}><span>{inline(item)}</span><span class="t">{inline(price)}</span>'
                         f'<span class="t">{"sold out" if left == "0" else E(left) + " left" if left else ""}</span></li>')
-        elif ln.strip() or rest:
+        else:
+            top = False
             rest.append(ln)
     where = f' data-vault="{E(ref)}"' if ref else ""
     return (f'<div class="vcard"{where}><span class="nm">{inline(name)}</span>'
@@ -739,7 +747,7 @@ def _heading(s):
     return f"## {s['title']}" + (f" {{{attr}}}" if attr else "")
 
 
-KEEPS_LABEL = ("read", "divine", "lines", "col", "columns")
+KEEPS_LABEL = ("read", "divine", "lines", "col", "columns", "vault")
 
 
 def layout_of(text, new_title=""):

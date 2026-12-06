@@ -273,7 +273,7 @@ async function editor(ctx, root, page) {
   refresh();
 
   // lore pages edit as blocks by default, with the Markdown a click away; either way the Markdown box holds the saved text
-  const blocks = blockEditor({ text: page.body, page: true, onType: (el) => suggest(el), onKey: (e, el) => popKey(e),
+  const blocks = blockEditor({ text: page.body, page: true, onType: (el) => suggest(el), onKey: (e) => popKey(e),
     onChange: (md) => { ta.value = md; dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); } });
   blocks.el.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
   ctx.onLeave(() => blocks.destroy());

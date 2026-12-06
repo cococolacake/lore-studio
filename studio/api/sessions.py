@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import re
+import shutil
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -186,6 +187,11 @@ class SessionsApi:
         new_title = title or s["title"]
         new_sid = c.create_session(new_title, (s["number"] + 1) if isinstance(s["number"], int) else None)
         text = plans.carry_over(src.read_text(encoding="utf-8"), set(scene_ids), new_title)
+        for name in set(re.findall(r"\]\(images/([^)\s/]+)\)", text)):          # the scenes' pictures come along
+            pic = src.parent / "images" / name
+            if pic.is_file():
+                (c.session_dir(new_sid) / "images").mkdir(exist_ok=True)
+                shutil.copy2(pic, c.session_dir(new_sid) / "images" / name)
         self.save_plan(new_sid, text)
         return new_sid
 

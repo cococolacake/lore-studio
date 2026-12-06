@@ -124,3 +124,51 @@ def test_a_vault_entry_never_takes_a_player_pages_name(a):
     assert names == before and names["John Doe"] == "John Doe" and names["John"] == "John Doe"
     assert camp._resolve_page("john doe") == "John Doe"
     assert [p["id"] for p in camp.read_page("John Doe")["backlinks"]["pages"]] == ["Millbrook"]
+
+
+def test_a_shops_page_keeps_what_isnt_stock_or_sales(a):
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor", "notes": "Intro.\n\n## Sold out specials\nAsk about the dragon egg.",
+                         "stock": [{"name": "Sword | Shield", "price": "5 gp", "qty": 3}]})
+    assert shop["stock"] == [{"name": "Sword / Shield", "price": "5 gp", "qty": 3}] and shop["sold"] == [] and "dragon egg" in shop["notes"]
+    page = camp.read_page(shop["id"])
+    camp.write_page(shop["id"], page["meta"], page["body"] + "\n## Sold\n- Session 1: sold Rope\nA note under the sales.\n\n## Rumours\nThe owner is a spy.\n- She meets a contact at night\n")
+    after = a.vault_sell(shop["id"], "Sword / Shield")
+    assert after["sold"] == ["Session 1: sold Rope", "Sold Sword / Shield"] and after["stock"][0]["qty"] == 2
+    body = camp.read_page(shop["id"])["body"]
+    assert "A note under the sales." in body and "## Rumours\nThe owner is a spy.\n- She meets a contact at night" in body and "dragon egg" in body
+    camp.write_page(shop["id"], page["meta"], "- Potion | 5 gp | \u00b2\n")
+    assert a.vault_entry(shop["id"])["stock"] == [{"name": "Potion", "price": "5 gp", "qty": None}]
+    assert a.vault_save({"kind": "shop", "title": "Long", "fields": {"owner": "x" * 300}})["owner_title"] == "x" * 300
+
+
+def test_only_shops_sell_and_notes_stay_inside_their_card(a):
+    camp = a._campaign
+    npc = a.vault_save({"kind": "npc", "title": "Jane Roe", "fields": {"look": "Scarred chin"},
+                        "notes": "Mood: sour\n- Likes cake\n\n## History\nGrew up on the docks.\n:::gm\nhidden\n:::"})
+    with pytest.raises(campaign.CampaignError):
+        a.vault_sell(npc["id"], "Likes cake")
+    with pytest.raises(campaign.CampaignError):
+        a.save_npc_card(a.vault_save({"kind": "shop", "title": "Stall", "stock": [{"name": "Rope"}]})["id"], {"look": "x"})
+    sid = camp.create_session("Night", 1)
+    a.save_plan(sid, f"## Opening\n:::vault {npc['id']}\n:::\n\n## Second\nMore.\n")
+    assert [s["title"] for s in a.live_state(sid)["scenes"]] == ["Opening", "Second"]          # a heading in the notes isn't a scene
+    html = a.live_scene(sid, "s1")
+    assert "<h3>History</h3>" in html and "<li>Likes cake</li>" in html and "class=stock" not in html and "<dt>Mood</dt>" not in html
+    assert ":::" not in html.split("</style>")[1]
+
+
+def test_what_players_get_leaves_out_nested_gm_blocks_and_vault_pins(a):
+    from studio import recaps
+    md = "Public.\n\n:::gm\nS1\n:::callout Plot\ninner\n:::\nThe mayor is the killer.\n:::\n\nAlso public.\n\n:::gm\nlast\n:::\n"
+    assert recaps.strip_gm(md).split() == ["Public.", "Also", "public."]
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor"})
+    m = a.new_map("Harbour", {"data_url": "data:image/png;base64,iVBORw0KGgo=", "filename": "harbour.png"})
+    a.save_pin(m["id"], {"name": "Secret shop", "x": 0.4, "y": 0.6, "page": shop["id"]})
+    a.save_pin(m["id"], {"name": "Lighthouse", "x": 0.1, "y": 0.2})
+    from studio import playersite
+    out = camp.root / "site-out"
+    playersite.build(camp, out_dir=out, log=lambda *x: None)
+    data = "".join(f.read_text(encoding="utf-8", errors="replace") for f in out.rglob("*") if f.suffix in (".js", ".html", ".json"))
+    assert "Lighthouse" in data and "Secret shop" not in data and "Rusty Anchor" not in data

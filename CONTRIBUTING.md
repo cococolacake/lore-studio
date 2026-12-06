@@ -55,6 +55,8 @@ It runs its own Lore Studio on port 8765 with a temporary data folder, so your s
 
 - `studio/`: the backend. `api/` is everything the UI can call, one file per area (app, campaigns, lore, sessions, ai, world, monsters, foundry, discord, obs); most features have their own module.
 - `web/`: the front end, plain HTML, CSS and JavaScript with **no build step**. One file per page in `web/js/pages/`; the biggest pages (Settings, Sessions) have a folder next to them with a file per section or tab.
+  The session plan and lore editors are `blockeditor.js` on top of `planblocks.js` (Markdown to blocks and back, no DOM, so tests can run it).
+  `web/js/vendor/` holds the one library the front end uses, SortableJS, for dragging blocks. It's kept as its authors wrote it.
 - `foundry/lore-studio-bridge/`: the Foundry VTT module.
 - `studio/site/`: the player lore book's viewer.
 - `wiki/`: the wiki pages (published to the Wiki tab when merged).
@@ -62,7 +64,7 @@ It runs its own Lore Studio on port 8765 with a temporary data folder, so your s
 In `studio/`: `campaign.py` (the folder), `legendkeeper.py` (the importer), `api` (what the UI calls),
 `transcription.py` + `workers/transcribe.py` (the GPU worker, run in its own venv), `recaps.py` + `claude.py` (drafts),
 `discord.py` (webhooks), `obs.py` (a small obs-websocket v5 client), `maps.py`, `plans.py` (Markdown plans → HTML),
-`foundry.py` (talks to the bridge), `music.py` (the music downloader, using yt-dlp), `csstheme.py` (CSS themes) and `demo.py` (the demo campaign).
+`vault.py` (the GM vault: GM-only NPCs, items and shops that plans point at), `foundry.py` (talks to the bridge), `music.py` (the music downloader, using yt-dlp), `csstheme.py` (CSS themes) and `demo.py` (the demo campaign).
 Claude, local models, Discord, OBS and Foundry use only the standard library.
 
 ## A few house rules
