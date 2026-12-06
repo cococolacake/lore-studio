@@ -49,7 +49,10 @@ export function parseBlocks(src) {
       continue;
     }
     let j = i;
-    while (j + 1 < lines.length && lines[j + 1].trim() && !FENCE.test(lines[j + 1])) j++;
+    if (lines[i].startsWith("```")) {
+      // a code block is one piece, blank lines and all
+      do j++; while (j < lines.length - 1 && !lines[j].startsWith("```"));
+    } else while (j + 1 < lines.length && lines[j + 1].trim() && !FENCE.test(lines[j + 1]) && !lines[j + 1].startsWith("```")) j++;
     const img = j === i && lines[i].trim().match(IMAGE);
     out.push(img ? { type: "image", alt: img[1], src: img[2] } : { type: "text", body: lines.slice(i, j + 1).join("\n") });
     i = j;
@@ -86,6 +89,11 @@ export function parsePlan(text) {
     else if (ln.trim()) scenes.push(cur = { title: null, attrs: "", lines: [ln] });
   }
   return { front, hasFront: !!fm, scenes: scenes.map(({ lines, ...s }) => ({ ...s, blocks: parseBlocks(lines.join("\n")) })) };
+}
+
+/** A lore page's body as one run of blocks, in the shape parsePlan gives: headings stay text, since a page has no scenes. */
+export function parsePage(text) {
+  return { front: "", hasFront: false, scenes: [{ title: null, attrs: "", blocks: parseBlocks(text) }] };
 }
 
 export function dumpPlan(doc) {

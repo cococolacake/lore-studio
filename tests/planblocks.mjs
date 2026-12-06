@@ -1,10 +1,14 @@
 // Run by test_planblocks.py: reads {op, ...} as JSON on stdin, answers as JSON on stdout.
-import { parsePlan, dumpPlan, frontGet, frontSet, sceneKind } from "../web/js/planblocks.js";
+import { parsePlan, parsePage, dumpPlan, frontGet, frontSet, sceneKind } from "../web/js/planblocks.js";
 import { parseCue, dumpCue, resolve } from "../web/js/cues.js";
 
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
-const { texts, cue, inv } = JSON.parse(input);
+const { texts, cue, inv, pages } = JSON.parse(input);
+if (pages) {
+  process.stdout.write(JSON.stringify(pages.map((t) => { const doc = parsePage(t); return { text: dumpPlan(doc), types: doc.scenes[0].blocks.map((b) => b.type) }; })));
+  process.exit(0);
+}
 if (cue != null) {
   const acts = parseCue(cue);
   process.stdout.write(JSON.stringify({ acts, text: dumpCue(acts), found: acts.map((a) => (a.do === "stopall" ? "all" : resolve(inv, a)?.name ?? null)) }));

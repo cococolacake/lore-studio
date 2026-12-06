@@ -96,3 +96,12 @@ def test_a_cue_renders_as_one_button():
     assert '<span class="nm">&#9654;&#xFE0E; Enter the inn</span><span class="ln">Go to The Tavern · Place Goblin ×3 · Stop all sound</span>' in html
     assert "&quot;id&quot;: &quot;s1&quot;" in html and "&quot;count&quot;: 3" in html
     assert through_blocks(["## Inn\n:::cue Enter the inn\nscene: The Tavern #s1\n:::\n"])[0]["scenes"] == [["Inn", "", ["cue"]]]
+
+
+def test_lore_pages_survive_the_block_editor():
+    page = "# Millbrook\nA market town.\n\n## People\n- [[John Doe]]\n\n:::gm The truth\nThe mayor is a [[doppelganger]].\n\n:::callout\nNested.\n:::\n:::\n\n```\ncode\n\n\n## not a heading\n```\n\n{{children}}\n"
+    res = subprocess.run(["node", str(ROOT / "tests" / "planblocks.mjs")], input=json.dumps({"pages": [page, ""]}),
+                         capture_output=True, text=True, encoding="utf-8", check=True)
+    got, empty = json.loads(res.stdout)
+    assert got["text"] == page and got["types"] == ["text", "text", "gm", "text", "text"]      # headings stay text, and the code block is whole
+    assert empty["text"].strip() == ""

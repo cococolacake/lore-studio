@@ -4,7 +4,7 @@ import Sortable from "./vendor/sortable.esm.js";
 import { api } from "./api.js";
 import { h, btn, clear, toast, toastError } from "./dom.js";
 import { icon } from "./icons.js";
-import { parsePlan, dumpPlan, frontGet, frontSet, SCENE_KINDS, sceneKind } from "./planblocks.js";
+import { parsePlan, parsePage, parseBlocks, dumpPlan, dumpBlocks, frontGet, frontSet, SCENE_KINDS, sceneKind } from "./planblocks.js";
 import { vaultForm, VAULT_KINDS, VAULT_FIELDS } from "./vault.js";
 import { CUE_VERBS, parseCue, dumpCue, choices, resolve } from "./cues.js";
 
@@ -23,6 +23,8 @@ const KINDS = {
   columns: ["Columns", "columns"],
   vault: ["From the vault", "book"],
   cue: ["Foundry cue", "play", "", "What the button says, like: Enter the inn"],
+  gm: ["GM only", "lock", "Something only you see. Players never do.", "Label (optional)"],
+  callout: ["Callout", "info", "A highlighted aside.", "Title (optional)"],
 };
 const fenced = (type, body = "") => () => ({ type, arg: "", body });
 const PALETTE = [
@@ -34,6 +36,12 @@ const PALETTE = [
   ["cast", fenced("cast")], ["cue", fenced("cue")],
 ].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
 
+// lore pages get their own short list: what the page viewer knows how to show
+const PAGE_PALETTE = [
+  ["text", fenced("text")], ["Heading", "hash", fenced("text", "## Heading")], ["gm", fenced("gm")], ["callout", fenced("callout")],
+  ["Table", "grid", fenced("text", "| Name | Notes |\n|---|---|\n|  |  |")], ["List of subpages", "list", fenced("text", "{{children}}")],
+].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
+
 const autoGrows = CSS.supports("field-sizing", "content");
 const add = (el, ...kids) => el.append(...kids.flat().filter(Boolean));
 
@@ -41,14 +49,17 @@ const add = (el, ...kids) => el.append(...kids.flat().filter(Boolean));
  * blockEditor({ text, sid, onChange, onlyScene, vault }) -> { el, getText, setText, insertMarkdown, undo, destroy }
  * onlyScene: show just the nth scene that has a heading (live mode rearranges one scene at a time).
  * vault: show the GM vault's shelf, to drag NPCs, items and shops into scenes.
+ * page: the text is a lore page, not a plan: one run of blocks, each with a GM only switch.
+ * onType(textarea) and onKey(event, textarea) let the page add to typing (lore's [[link]] suggestions); onKey returns true when it took the key.
  */
-export function blockEditor({ text, sid, onChange, onlyScene = null, vault = false }) {
-  let doc = parsePlan(text);
+export function blockEditor({ text, sid, onChange, onlyScene = null, vault = false, page = false, onType, onKey }) {
+  const parse = page ? parsePage : parsePlan;
+  let doc = parse(text);
   let sortables = [], menu = null, focusOn = null, lastArr = null;
   let vaultList = null, vaultById = new Map();
   const dragging = { animation: 150, forceFallback: true, fallbackOnBody: true, fallbackTolerance: 4, swapThreshold: 0.65, ghostClass: "be-ghost" };
   const undoStack = [];
-  const root = h("div.be");
+  const root = h(page ? "div.be.be-page" : "div.be");
   let shelfSortable = null;
 
   const changed = () => onChange?.(dumpPlan(doc));
@@ -62,7 +73,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     let was = undoStack.pop();
     if (was === now) was = undoStack.pop();
     if (was == null) return;
-    doc = parsePlan(was);
+    doc = parse(was);
     draw();
     changed();
   }
@@ -113,7 +124,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     };
     const drawList = () => {
       const q = filter.value.trim().toLowerCase();
-      shown = [...PALETTE, ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id)])].filter(([name]) => name.toLowerCase().includes(q));
+      shown = [...(page ? PAGE_PALETTE : PALETTE), ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id)])].filter(([name]) => name.toLowerCase().includes(q));
       at = Math.min(at, Math.max(0, shown.length - 1));
       clear(list, shown.length ? shown.map((p, i) => h("button.be-menu-item", { type: "button", role: "option", class: i === at ? "on" : "", "aria-selected": i === at,
         onclick: () => choose(p), onmousemove: () => { if (at !== i) { at = i; drawList(); } } }, icon(p[1]), h("span", p[0])))
@@ -270,9 +281,13 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     const ta = h("textarea.be-area", { value: b.body, placeholder: hint, rows: 1, spellcheck: true, "aria-label": (KINDS[b.type] || [b.type])[0] });
     const grow = () => { if (!autoGrows) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; } };
     ta.addEventListener("focus", snapshot);
-    ta.addEventListener("input", () => { b.body = ta.value; grow(); changed(); });
+    ta.addEventListener("input", () => { b.body = ta.value; grow(); changed(); onType?.(ta); });
     ta.addEventListener("keydown", (e) => {
-      if (e.key === "Tab" && !e.shiftKey && !e.altKey) {
+      if (onKey?.(e, ta)) return;
+      if (page && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        gmOnly(b, arr, ta);
+      } else if (e.key === "Tab" && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end");
         ta.dispatchEvent(new Event("input"));
@@ -288,6 +303,18 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     return ta;
   }
 
+  /** Make a block GM-only, or just the words selected in it; on a GM-only block, hand it back to the players. */
+  function gmOnly(b, arr, ta) {
+    const i = arr.indexOf(b);
+    const picked = ta && b.type === "text" && ta.selectionEnd > ta.selectionStart;
+    const secret = (body) => ({ type: "gm", arg: "", body: body.trim() });
+    const text = (body) => (body.trim() ? [{ type: "text", arg: "", body: body.trim() }] : []);
+    const made = b.type === "gm" ? parseBlocks(b.body)
+      : picked ? [...text(ta.value.slice(0, ta.selectionStart)), secret(ta.value.slice(ta.selectionStart, ta.selectionEnd)), ...text(ta.value.slice(ta.selectionEnd))]
+        : [secret(dumpBlocks([b]))];
+    mutate(() => { arr.splice(i, 1, ...made); focusOn = made.find((x) => x.type === "gm") || made[0]; });
+  }
+
   function blockEl(b, arr) {
     const known = KINDS[b.type];
     const [name, ic, hint, argHint] = known || [b.type, "box", "", "Options"];
@@ -295,6 +322,11 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     const del = btn("", { icon: "x", size: "sm", kind: "ghost", title: "Delete this block", onclick: () => remove(b, arr) });
     del.classList.add("be-del");
     const el = h(`div.be-block.be-${known ? b.type : "other"}`, grip);
+    if (page) {
+      const lock = h("button.be-lock", { type: "button", "aria-pressed": b.type === "gm", title: b.type === "gm" ? "GM only. Click to let players see it." : "Make this GM only (Ctrl+Shift+G does it for the words you select)",
+        onclick: () => gmOnly(b, arr, el.querySelector(".be-area")) }, icon("lock"));
+      el.append(lock);
+    }
     el._block = b;
     el.addEventListener("keydown", (e) => {
       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.target.closest(".be-block") !== el) return;
@@ -343,7 +375,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     const el = h("section.be-scene");
     el._scene = s;
     if (s.title == null) {
-      add(el, h("div.be-scene-head", h("span.be-kind", "Before the first scene")), listEl(s.blocks), addButton(s.blocks));
+      add(el, page ? null : h("div.be-scene-head", h("span.be-kind", "Before the first scene")), listEl(s.blocks), addButton(s.blocks));
       return el;
     }
     const kind = sceneKind(s.attrs);
@@ -382,15 +414,17 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     for (const s of sortables) s.destroy();
     const scenes = h("div.be-scenes", shownScenes().map(sceneEl));
     const hasAlways = doc.scenes.some((s) => sceneKind(s.attrs) === "always");
-    clear(root, vault ? shelf : null, onlyScene == null ? details() : null, scenes,
-      onlyScene == null ? h("div.row", btn("Add a scene", { icon: "plus", size: "sm", onclick: () => mutate(() => { doc.scenes.push(focusOn = { title: "New Scene", attrs: "", blocks: [] }); }) }),
+    if (page && !doc.scenes.length) doc.scenes.push({ title: null, attrs: "", blocks: [] });
+    const whole = onlyScene == null && !page;
+    clear(root, vault ? shelf : null, whole ? details() : null, scenes,
+      whole ? h("div.row", btn("Add a scene", { icon: "plus", size: "sm", onclick: () => mutate(() => { doc.scenes.push(focusOn = { title: "New Scene", attrs: "", blocks: [] }); }) }),
         hasAlways ? null : btn("Add an Always up column", { icon: "columns", size: "sm", kind: "ghost", title: "A column that stays on screen in live mode, whatever scene is open",
           onclick: () => mutate(() => { const note = { type: "note", arg: "", body: "" }; doc.scenes.push({ title: "Always up", attrs: "always", blocks: [note] }); focusOn = note; }) })) : null);
     const common = { ...dragging, onStart: snapshot };
     sortables = [...root.querySelectorAll(".be-list")].map((l) => new Sortable(l, { ...common, draggable: ".be-block", handle: ".be-grip", onEnd: sync,
       // only blocks go in a block list (never a whole scene), and columns don't go inside columns
       group: { name: "blocks", put: (to, from, dragged) => !!dragged._block && !(dragged._block.type === "columns" && to.el.closest(".be-col")) } }));
-    if (onlyScene == null) sortables.push(new Sortable(scenes, { ...common, draggable: ".be-scene", handle: ".be-scene-grip",
+    if (whole) sortables.push(new Sortable(scenes, { ...common, draggable: ".be-scene", handle: ".be-scene-grip",
       onEnd: () => {
         doc.scenes = [...scenes.children].map((c) => c._scene);
         // words written before the first heading can only come first
@@ -412,12 +446,12 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     const made = (await Promise.all(files.map(imageBlock))).filter(Boolean);
     if (made.length) mutate(() => arr.push(...made));
   });
-  const onKey = (e) => {
+  const undoKey = (e) => {
     if (!root.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.shiftKey || e.target.closest?.("input, textarea, select")) return;
     e.preventDefault();
     undo();
   };
-  document.addEventListener("keydown", onKey);
+  document.addEventListener("keydown", undoKey);
 
   draw();
   if (vault) {
@@ -436,7 +470,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
   return {
     el: root,
     getText: () => dumpPlan(doc),
-    setText(t) { doc = parsePlan(t); undoStack.length = 0; draw(); },
+    setText(t) { doc = parse(t); undoStack.length = 0; draw(); },
     /** Add Markdown from outside (a suggested scene, a loose thread): scenes go to the end, blocks to where the cursor last was. */
     insertMarkdown(md) {
       const part = parsePlan(md);
@@ -448,6 +482,6 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       });
     },
     undo,
-    destroy() { closeMenu(); document.removeEventListener("keydown", onKey); for (const s of sortables) s.destroy(); shelfSortable?.destroy(); },
+    destroy() { closeMenu(); document.removeEventListener("keydown", undoKey); for (const s of sortables) s.destroy(); shelfSortable?.destroy(); },
   };
 }

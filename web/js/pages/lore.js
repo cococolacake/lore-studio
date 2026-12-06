@@ -10,6 +10,7 @@ import { seg } from "../components.js";
 import { render } from "../markdown.js";
 import { REL, relInfo } from "../relations.js";
 import { vaultForm, VAULT_KINDS, VAULT_FIELDS } from "../vault.js";
+import { blockEditor } from "../blockeditor.js";
 import { isRecipePage, pageTiers, recipeCards, recipeForm, recipeMarkdown, sendRecipes } from "../fabricate.js";
 
 export default {
@@ -268,11 +269,16 @@ async function editor(ctx, root, page) {
   const refresh = () => clear(preview, kind === "recipes" ? recipeCards(render(recipeMarkdown(ta.value), { selfId: page.id })) : render(ta.value, { selfId: page.id }));
   const kindHelp = h("div.help", "Start each recipe with ## and its name, then Makes:, Needs:, Tools: and Check: lines.");
   let t = null;
-  ta.addEventListener("input", () => { dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); suggest(); });
+  ta.addEventListener("input", () => { dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); suggest(ta); });
   refresh();
 
+  // lore pages edit as blocks by default, with the Markdown a click away; either way the Markdown box holds the saved text
+  const blocks = blockEditor({ text: page.body, page: true, onType: (el) => suggest(el), onKey: (e, el) => popKey(e),
+    onChange: (md) => { ta.value = md; dirty = true; clearTimeout(t); t = setTimeout(refresh, 250); } });
+  blocks.el.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
+  ctx.onLeave(() => blocks.destroy());
   // recipe pages edit in a form by default; the Markdown box stays the saved text, rewritten after each form edit
-  let mode = kind === "recipes" ? "form" : "markdown";
+  let mode = kind === "recipes" ? "form" : store.get("loreView", "blocks");
   const formHost = h("div");
   const mdBox = h("div");
   const modeHost = h("div.field");
@@ -295,11 +301,15 @@ async function editor(ctx, root, page) {
     const form = kind === "recipes" && mode === "form";
     if (form) await showForm();
     if (turn !== drawn) return;      // Kind of page or Edit as changed while the form was loading
+    const asBlocks = kind !== "recipes" && mode === "blocks";
+    if (asBlocks && blocks.getText().trim() !== ta.value.trim()) blocks.setText(ta.value);
     formHost.style.display = form ? "" : "none";
-    mdBox.style.display = form ? "none" : "";
+    blocks.el.hidden = !asBlocks;
+    mdBox.style.display = form || asBlocks ? "none" : "";
     kindHelp.hidden = !(kind === "recipes" && !form);
-    clear(modeHost, kind === "recipes" ? [h("label", "Edit as"),
-      seg([["form", "Form", "list"], ["markdown", "Markdown", "file"]], mode, async (v) => { await pending.catch(() => {}); mode = v; layout(); })] : null);
+    clear(modeHost, h("label", "Edit as"), kind === "recipes"
+      ? seg([["form", "Form", "list"], ["markdown", "Markdown", "file"]], mode, async (v) => { await pending.catch(() => {}); mode = v; layout(); })
+      : seg([["blocks", "Blocks", "layers"], ["markdown", "Markdown", "file"]], mode, (v) => { store.set("loreView", mode = v); layout(); }));
   };
 
   const save = async () => {
@@ -320,25 +330,30 @@ async function editor(ctx, root, page) {
   };
   ta.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
-    if (pop && !pop.classList.contains("hidden")) {
-      const items = [...pop.querySelectorAll("button")];
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items.forEach((b, i) => b.classList.toggle("on", i === sel));
-      } else if (e.key === "Enter" || e.key === "Tab") {
-        if (items[sel]) { e.preventDefault(); items[sel].click(); }
-      } else if (e.key === "Escape") pop.classList.add("hidden");
-    }
+    popKey(e);
   });
+  /** Keys for the [[ suggestions while they're showing. True when the key was theirs. */
+  function popKey(e) {
+    if (pop.classList.contains("hidden")) return false;
+    const items = [...pop.querySelectorAll("button")];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle("on", i === sel));
+    } else if ((e.key === "Enter" || e.key === "Tab") && items[sel]) {
+      e.preventDefault();
+      items[sel].dispatchEvent(new MouseEvent("mousedown", { cancelable: true }));
+    } else if (e.key === "Escape") { e.stopPropagation(); pop.classList.add("hidden"); } else return false;
+    return true;
+  }
   window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); } });
   ctx.guard(() => dirty);
 
   // [[ autocomplete
   const pop = h("div.wl-pop.hidden");
   let sel = 0;
-  function suggest() {
-    const before = ta.value.slice(0, ta.selectionStart);
+  function suggest(el) {
+    const before = el.value.slice(0, el.selectionStart);
     const m = before.match(/\[\[([^\]\n|]*)$/);
     if (!m) return pop.classList.add("hidden");
     const q = m[1].toLowerCase();
@@ -347,15 +362,18 @@ async function editor(ctx, root, page) {
     sel = 0;
     clear(pop, hits.map((p, i) => h("button", { type: "button", class: i === 0 ? "on" : "", onmousedown: (e) => {
       e.preventDefault();
-      const start = ta.selectionStart - m[1].length;
-      const after = ta.value.slice(ta.selectionStart).replace(/^[^\]\n]*\]\]/, "");
-      ta.value = ta.value.slice(0, start) + p.title + "]]" + after;
-      ta.selectionStart = ta.selectionEnd = start + p.title.length + 2;
+      const start = el.selectionStart - m[1].length;
+      const after = el.value.slice(el.selectionStart).replace(/^[^\]\n]*\]\]/, "");
+      el.value = el.value.slice(0, start) + p.title + "]]" + after;
+      el.selectionStart = el.selectionEnd = start + p.title.length + 2;
       pop.classList.add("hidden");
-      dirty = true;
-      refresh();
-      ta.focus();
+      el.focus();
+      el.dispatchEvent(new Event("input"));
     } }, icon("book"), p.title)));
+    // under a block, the list sits below the box being typed in; the Markdown box keeps it in its corner
+    const r = el === ta ? null : el.getBoundingClientRect();
+    pop.classList.toggle("floating", !!r);
+    Object.assign(pop.style, r ? { left: r.left + "px", top: Math.min(r.bottom + 4, window.innerHeight - 280) + "px" } : { left: "", top: "" });
     pop.classList.remove("hidden");
   }
 
@@ -374,15 +392,16 @@ async function editor(ctx, root, page) {
       h("div.grid.c2",
         h("div.field", h("label", "Kind of page"),
           seg([["page", "Lore", "book"], ["recipes", "Crafting recipes", "box"]], kind, (v) => {
-            kind = v; dirty = true; mode = v === "recipes" ? "form" : "markdown"; refresh(); layout();
+            kind = v; dirty = true; mode = v === "recipes" ? "form" : store.get("loreView", "blocks"); refresh(); layout();
           }), kindHelp), modeHost))),
     h("div.editor-split",
-      h("div.editor-wrap", formHost, clear(mdBox, ta, pop,
+      h("div.editor-wrap", formHost, blocks.el, pop, clear(mdBox, ta,
         h("p.tiny.faint", { style: { margin: "var(--s2) 0 0" } }, "Markdown. [[Page name]] links a page · :::gm … ::: hides a block from players · {{children}} lists subpages · Ctrl+S saves."))),
       h("div.card.article.editor-preview-card", h("div.card-head", h("h2.card-title", "Preview")), preview)));
   formHost.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
   await layout();
   if (mode === "markdown") ta.focus();
+  else if (mode === "blocks") blocks.el.querySelector(".be-area")?.focus();
 }
 
 // ---- scenery: show the players this place in Foundry ---------------------------------------
