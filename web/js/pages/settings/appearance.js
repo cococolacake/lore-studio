@@ -30,7 +30,8 @@ export function appearance(ctx, root) {
   const css = cssThemes(ctx, { getCurrent: () => theme.css || "", use: (name) => { theme.css = name; commit(); } });
   const cssCard = card({ title: "CSS themes" }, css.el);
   // the rail's theme menu and Ctrl+. change the theme while this page is open
-  const swapped = (e) => { theme.css = e.detail; draw(); };
+  // its save carried this page's unsaved changes too, so a pending save here would only put the old theme back
+  const swapped = (e) => { clearTimeout(saveTimer); theme.css = e.detail; draw(); };
   window.addEventListener("themeswap", swapped);
   ctx.onLeave(() => window.removeEventListener("themeswap", swapped));
   const lightOnlyCss = () => (ctx.boot.css_themes || []).flatMap((p) => p.themes).find((t) => t.id === theme.css && t.light_only);
