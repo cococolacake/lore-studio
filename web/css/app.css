@@ -922,6 +922,61 @@ ol.setup { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 textarea.input.plan-editor { min-height: 0; height: calc(100vh - 330px); font-size: 12.5px; line-height: 1.55; resize: none; }
 .plan-preview { width: 100%; height: calc(100vh - 330px); border: 0; border-radius: var(--r-lg); background: var(--bg); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
 @media (max-width: 1180px) { .plan-split { grid-template-columns: 1fr; } }
+.plan-edit { min-width: 0; }
+.plan-md-tools { display: contents; }
+
+/* block editor */
+.be { height: calc(100vh - 330px); overflow: auto; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s1) var(--s1) var(--s6) var(--s6); scrollbar-gutter: stable; }
+.be-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--s3); }
+.be-scenes { display: flex; flex-direction: column; gap: var(--s4); }
+.be-scene { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); position: relative; }
+.be-scene.always { background: var(--surface-2); box-shadow: 0 0 0 1px var(--line-strong); }
+.be-scene-head { display: flex; align-items: center; gap: var(--s2); }
+.be-title { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-family: var(--font-display); font-size: 20px; font-weight: 600; color: var(--text); padding: var(--s1) var(--s2); margin-left: calc(-1 * var(--s2)); border-radius: var(--r-sm); }
+.be-title:hover, .be-label:hover { background: var(--surface-2); }
+.be-title:focus-visible, .be-label:focus-visible { background: var(--surface-2); box-shadow: 0 0 0 2px var(--accent); }
+.be-scene-kind { width: auto; flex: none; height: 32px; padding-block: 0; }
+.be-list { display: flex; flex-direction: column; gap: var(--s2); min-height: var(--s6); border-radius: var(--r-md); }
+.be-list:empty { box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--surface-2); }
+.be-list:empty::before { content: "Drop a block here"; margin: auto; font-size: 12.5px; color: var(--text-3); }
+.be-block { position: relative; display: flex; flex-direction: column; gap: var(--s2); border-radius: var(--r-md); padding: var(--s3); background: var(--surface-2); border-left: 4px solid var(--line-strong); }
+.be-block.be-text { padding: 0; background: none; border-left: 0; flex-direction: row; align-items: flex-start; }
+.be-block.be-read { border-left-color: var(--accent); background: var(--accent-soft); }
+.be-block.be-divine, .be-block.be-lines { border-left-color: var(--warn); }
+.be-block.be-divine { background: var(--warn-soft); }
+.be-block.be-note { border-left-color: var(--bad); background: var(--bad-soft); }
+.be-block.be-stat { border-left-color: var(--bad); }
+.be-block.be-columns { background: none; border-left: 0; padding: 0; }
+.be-head { display: flex; align-items: center; gap: var(--s2); min-height: 32px; }
+.be-kind { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); }
+.be-kind svg { width: 14px; height: 14px; }
+.be-label { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 13.5px; font-weight: 600; color: var(--text); padding: var(--s1) var(--s2); border-radius: var(--r-sm); }
+.be-area { display: block; width: 100%; flex: 1; min-width: 0; border: 0; outline: none; resize: none; overflow: hidden; background: none; color: var(--text); font: inherit; font-size: 14px; line-height: 1.5; padding: var(--s1) var(--s2); border-radius: var(--r-sm); field-sizing: content; min-height: 28px; }
+.be-text > .be-area:hover { background: var(--surface-2); }
+.be-area:focus-visible { box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
+.be-area::placeholder, .be-label::placeholder, .be-title::placeholder { color: var(--text-3); font-weight: 400; }
+/* the handle sits in the gutter and shows when the block is pointed at or focused, like the delete button */
+.be-grip { position: absolute; left: calc(-1 * var(--s6)); top: var(--s1); width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); border-radius: var(--r-sm); cursor: grab; opacity: 0; transition: opacity .12s; }
+.be-grip svg { width: 15px; height: 15px; }
+.be-grip:hover { background: var(--surface-3); color: var(--text); }
+.be-grip:active { cursor: grabbing; }
+.be-col .be-grip { left: calc(-1 * var(--s1)); top: calc(-1 * var(--s3)); background: var(--surface); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); z-index: 1; }
+.be-scene-grip { position: static; flex: none; opacity: 1; }
+.be-del { flex: none; opacity: 0; transition: opacity .12s; }
+.be-block:hover > .be-grip, .be-block:focus-within > .be-grip, .be-grip:focus-visible,
+.be-block:hover > .be-del, .be-block:hover > .be-head .be-del, .be-block:focus-within > .be-del, .be-block:focus-within > .be-head .be-del, .be-del:focus-visible { opacity: 1; }
+.be-add { align-self: flex-start; color: var(--text-3); }
+.be-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); align-items: start; }
+.be-col { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s3); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.be-img { max-width: 100%; max-height: 240px; object-fit: contain; border-radius: var(--r-sm); align-self: flex-start; }
+.be-ghost { opacity: .4; }
+.sortable-drag { box-shadow: var(--shadow-lg); }
+.be-menu { position: fixed; z-index: 45; width: 240px; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); }
+.be-menu-list { display: flex; flex-direction: column; max-height: 280px; overflow: auto; }
+.be-menu-item { display: flex; align-items: center; gap: var(--s2); border: 0; background: none; text-align: left; padding: var(--s2); border-radius: var(--r-sm); cursor: pointer; color: var(--text); font-size: 13.5px; }
+.be-menu-item svg { width: 16px; height: 16px; color: var(--text-2); flex: none; }
+.be-menu-item.on { background: var(--accent-soft); color: var(--accent-text); }
+@media (prefers-reduced-motion: reduce) { .be-grip, .be-del { transition: none; } }
 
 /* live mode */
 .main-inner.live-page { max-width: none; height: 100vh; display: flex; flex-direction: column; gap: var(--s4); padding-bottom: var(--s5); }

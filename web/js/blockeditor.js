@@ -1,0 +1,326 @@
+// The block editor: a session plan as blocks you type in, drag around and drop into columns.
+// The plan stays Markdown (see planblocks.js); this is a second view of the same text.
+import Sortable from "./vendor/sortable.esm.js";
+import { api } from "./api.js";
+import { h, btn, clear, toast, toastError } from "./dom.js";
+import { icon } from "./icons.js";
+import { parsePlan, dumpPlan, frontGet, frontSet, SCENE_KINDS, sceneKind } from "./planblocks.js";
+
+// type: [name, icon, hint shown while the block is empty, hint for the line beside the name]
+const KINDS = {
+  text: ["Text", "edit", "Notes for you. Type / for other blocks."],
+  read: ["Read aloud", "feather", "Describe what they see.\nSomeone: \"A line of dialogue.\"\n~ A check: Wisdom (Perception), DC 13.", "Label (optional)"],
+  divine: ["Divine voice", "sparkle", "Someone: \"Words in gold.\"", "Label (optional)"],
+  lines: ["Things they might say", "list", "One line each."],
+  note: ["Note / secret", "lock", "**Secret.** Something the players don't know yet."],
+  pc: ["Character card", "heart", "~ Theme: what this scene asks of them\n- A beat for this character.", "Character's name"],
+  act: ["Menu item", "box", "What can happen here.", "Place or activity | one-line description"],
+  stat: ["Stat block", "claw", "**Scimitar.** +4 to hit, 1d6+2 slashing.", "Name | Small humanoid · AC 15 · HP 21"],
+  cast: ["Cast", "users", "**The Lantern Watch** Jane Roe (scout), John Doe (fighter)"],
+  image: ["Picture", "image"],
+  columns: ["Columns", "columns"],
+};
+const fenced = (type, body = "") => () => ({ type, arg: "", body });
+const PALETTE = [
+  ["text", fenced("text")], ["read", fenced("read")], ["divine", fenced("divine")],
+  ["NPC lines", "list", fenced("text", "- **When asked about…**\n  > Something they might say.\n  > Another option.")],
+  ["note", fenced("note")], ["image", null], ["columns", () => ({ type: "columns", cols: [{ title: "", blocks: [] }, { title: "", blocks: [] }] })],
+  ["pc", fenced("pc")], ["act", fenced("act")], ["stat", fenced("stat")],
+  ["Table", "grid", fenced("text", "| Item | Price | Notes |\n|---|---|---|\n|  |  |  |")],
+  ["cast", fenced("cast")],
+].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
+
+const autoGrows = CSS.supports("field-sizing", "content");
+
+/**
+ * blockEditor({ text, sid, onChange, onlyScene }) -> { el, getText, setText, insertMarkdown, undo, destroy }
+ * onlyScene: show just the nth scene that has a heading (live mode rearranges one scene at a time).
+ */
+export function blockEditor({ text, sid, onChange, onlyScene = null }) {
+  let doc = parsePlan(text);
+  let sortables = [], menu = null, focusOn = null, lastArr = null;
+  const undoStack = [];
+  const root = h("div.be");
+
+  const changed = () => onChange?.(dumpPlan(doc));
+  const snapshot = () => {
+    const now = dumpPlan(doc);
+    if (undoStack.at(-1) !== now) undoStack.push(now);
+    if (undoStack.length > 100) undoStack.shift();
+  };
+  function undo() {
+    const now = dumpPlan(doc);
+    let was = undoStack.pop();
+    if (was === now) was = undoStack.pop();
+    if (was == null) return;
+    doc = parsePlan(was);
+    draw();
+    changed();
+  }
+  function mutate(fn) {
+    snapshot();
+    fn();
+    draw();
+    changed();
+  }
+  function undoToast(what) {
+    const t = toast(what, "", "", "trash", 6000);
+    t.insertBefore(btn("Undo", { size: "sm", onclick: () => { undo(); t.remove(); } }), t.lastChild);
+  }
+
+  const headed = () => doc.scenes.filter((s) => s.title != null);
+  const shownScenes = () => (onlyScene == null ? doc.scenes : [headed()[onlyScene]].filter(Boolean));
+  function* lists(blocks) {
+    yield blocks;
+    for (const b of blocks) if (b.type === "columns") for (const c of b.cols) yield* lists(c.blocks);
+  }
+  /** Where a block from the toolbar goes: the list the cursor was last in, else the end of the last scene to play. */
+  function target() {
+    for (const s of shownScenes()) for (const l of lists(s.blocks)) if (l === lastArr) return l;
+    const scenes = shownScenes().filter((s) => sceneKind(s.attrs) !== "always");
+    if (!scenes.length) doc.scenes.push(scenes[0] = { title: "Opening", attrs: "", blocks: [] });
+    return scenes.at(-1).blocks;
+  }
+
+  // ---- adding blocks ------------------------------------------------------------------------
+
+  function closeMenu() {
+    menu?.remove();
+    menu = null;
+    document.removeEventListener("mousedown", outside, true);
+  }
+  const outside = (e) => { if (menu && !menu.contains(e.target)) closeMenu(); };
+
+  /** The block list, under `anchor`. pick(block) gets the new block. */
+  function openMenu(anchor, pick) {
+    closeMenu();
+    let shown = [], at = 0;
+    const list = h("div.be-menu-list", { role: "listbox" });
+    const filter = h("input.input.sm", { placeholder: "Find a block…", "aria-label": "Find a block" });
+    const choose = async ([name, , make]) => {
+      closeMenu();
+      const b = make ? make() : await pickImage();
+      if (b) pick(b, name);
+    };
+    const drawList = () => {
+      const q = filter.value.trim().toLowerCase();
+      shown = PALETTE.filter(([name]) => name.toLowerCase().includes(q));
+      at = Math.min(at, Math.max(0, shown.length - 1));
+      clear(list, shown.length ? shown.map((p, i) => h("button.be-menu-item", { type: "button", role: "option", class: i === at ? "on" : "", "aria-selected": i === at,
+        onclick: () => choose(p), onmousemove: () => { if (at !== i) { at = i; drawList(); } } }, icon(p[1]), h("span", p[0])))
+        : h("p.small.faint", { style: { margin: "var(--s2)" } }, "No block by that name."));
+    };
+    filter.addEventListener("input", () => { at = 0; drawList(); });
+    filter.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % (shown.length || 1); drawList(); list.children[at]?.scrollIntoView({ block: "nearest" }); }
+      else if (e.key === "Enter" && shown[at]) { e.preventDefault(); choose(shown[at]); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); anchor.focus(); }
+    });
+    menu = h("div.be-menu", { role: "dialog", "aria-label": "Add a block" }, filter, list);
+    drawList();
+    document.body.append(menu);
+    const r = anchor.getBoundingClientRect(), mh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = (r.bottom + mh + 8 > window.innerHeight && r.top - mh - 4 > 0 ? r.top - mh - 4 : r.bottom + 4) + "px";
+    document.addEventListener("mousedown", outside, true);
+    filter.focus();
+  }
+
+  const readFile = (file) => new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = () => reject(fr.error);
+    fr.readAsDataURL(file);
+  });
+  async function imageBlock(file) {
+    try { return { type: "image", alt: "", src: await api.add_plan_image(sid, await readFile(file)) }; } catch (e) { toastError(e); return null; }
+  }
+  function pickImage() {
+    return new Promise((resolve) => {
+      const inp = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/avif,image/gif" });
+      inp.addEventListener("change", async () => resolve(inp.files[0] ? await imageBlock(inp.files[0]) : null));
+      inp.addEventListener("cancel", () => resolve(null));
+      inp.click();
+    });
+  }
+  const imageUrl = (src) => (src.startsWith("images/") ? `/c/sessions/${encodeURIComponent(sid)}/${src}` : src);
+
+  const addButton = (arr) => {
+    const b = btn("Add a block", { icon: "plus", size: "sm", kind: "ghost", onclick: () => openMenu(b, (made) => mutate(() => { arr.push(made); focusOn = made; })) });
+    b.classList.add("be-add");
+    return b;
+  };
+
+  // ---- one block ----------------------------------------------------------------------------
+
+  function remove(b, arr, quiet = false) {
+    const i = arr.indexOf(b);
+    mutate(() => { arr.splice(i, 1); focusOn = arr[i - 1] || null; });
+    if (!quiet) undoToast("Block deleted");
+  }
+
+  function area(b, arr, hint) {
+    const ta = h("textarea.be-area", { value: b.body, placeholder: hint, rows: 1, spellcheck: true, "aria-label": (KINDS[b.type] || [b.type])[0] });
+    const grow = () => { if (!autoGrows) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; } };
+    ta.addEventListener("focus", snapshot);
+    ta.addEventListener("input", () => { b.body = ta.value; grow(); changed(); });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Tab" && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end");
+        ta.dispatchEvent(new Event("input"));
+      } else if (b.type === "text" && ta.value === "" && e.key === "/") {
+        e.preventDefault();
+        openMenu(ta, (made) => mutate(() => { arr[arr.indexOf(b)] = made; focusOn = made; }));
+      } else if (b.type === "text" && ta.value === "" && e.key === "Backspace") {
+        e.preventDefault();
+        remove(b, arr, true);
+      }
+    });
+    requestAnimationFrame(grow);
+    return ta;
+  }
+
+  function blockEl(b, arr) {
+    const known = KINDS[b.type];
+    const [name, ic, hint, argHint] = known || [b.type, "box", "", "Options"];
+    const grip = h("button.be-grip", { type: "button", title: "Drag to move. Alt+Up and Alt+Down move it too.", "aria-label": `Move ${name}` }, icon("move"));
+    const del = btn("", { icon: "x", size: "sm", kind: "ghost", title: "Delete this block", onclick: () => remove(b, arr) });
+    del.classList.add("be-del");
+    const el = h(`div.be-block.be-${known ? b.type : "other"}`, grip);
+    el._block = b;
+    el.addEventListener("keydown", (e) => {
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.target.closest(".be-block") !== el) return;
+      const i = arr.indexOf(b), to = i + (e.key === "ArrowUp" ? -1 : 1);
+      if (to < 0 || to >= arr.length) return;
+      e.preventDefault();
+      mutate(() => { arr.splice(i, 1); arr.splice(to, 0, b); focusOn = b; });
+    });
+    if (b.type === "text") el.append(area(b, arr, hint), del);
+    else if (b.type === "image") {
+      el.append(h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"), del),
+        h("img.be-img", { src: imageUrl(b.src), alt: b.alt }),
+        h("input.input.sm", { value: b.alt, placeholder: "Caption (optional)", "aria-label": "Caption", onfocus: snapshot, oninput: (e) => { b.alt = e.target.value; changed(); } }));
+    } else if (b.type === "columns") {
+      el.append(h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"),
+        btn("Add a column", { icon: "plus", size: "sm", kind: "ghost", onclick: () => mutate(() => b.cols.push({ title: "", blocks: [] })) }), del),
+      h("div.be-cols", b.cols.map((c) => h("div.be-col",
+        h("div.be-head",
+          h("input.be-label", { value: c.title, placeholder: "Column title (optional)", "aria-label": "Column title", onfocus: snapshot, oninput: (e) => { c.title = e.target.value; changed(); } }),
+          b.cols.length > 1 ? btn("", { icon: "x", size: "sm", kind: "ghost", title: "Remove this column", onclick: () => { mutate(() => b.cols.splice(b.cols.indexOf(c), 1)); if (c.blocks.length) undoToast("Column removed"); } }) : null),
+        listEl(c.blocks), addButton(c.blocks)))));
+    } else {
+      el.append(h("div.be-head", h("span.be-kind", icon(ic), name),
+        argHint || b.arg ? h("input.be-label", { value: b.arg, placeholder: argHint || "", "aria-label": argHint || "Options", onfocus: snapshot, oninput: (e) => { b.arg = e.target.value; changed(); } }) : h("div.spacer"),
+        del), area(b, arr, hint));
+    }
+    if (b === focusOn) requestAnimationFrame(() => (el.querySelector(".be-area, .be-label, input") || grip).focus());
+    return el;
+  }
+
+  function listEl(arr) {
+    const el = h("div.be-list", arr.map((b) => blockEl(b, arr)));
+    el._arr = arr;
+    return el;
+  }
+
+  // ---- scenes -------------------------------------------------------------------------------
+
+  function sceneEl(s) {
+    const el = h("section.be-scene");
+    el._scene = s;
+    if (s.title == null) {
+      el.append(h("div.be-scene-head", h("span.be-kind", "Before the first scene")), listEl(s.blocks), addButton(s.blocks));
+      return el;
+    }
+    const kind = sceneKind(s.attrs);
+    if (kind === "always") el.classList.add("always");
+    const title = h("input.be-title", { value: s.title, placeholder: "Scene title", "aria-label": "Scene title", onfocus: snapshot, oninput: () => { s.title = title.value; changed(); } });
+    const pick = h("select.select.sm.be-scene-kind", { "aria-label": "Kind of scene", onchange: () => mutate(() => { s.attrs = SCENE_KINDS.find(([k]) => k === pick.value)[2]; }) },
+      SCENE_KINDS.map(([k, label]) => h("option", { value: k, selected: k === kind }, label)),
+      kind === "custom" ? h("option", { value: "custom", selected: true, disabled: true }, "Custom") : null);
+    el.append(h("div.be-scene-head",
+      onlyScene == null ? h("button.be-grip.be-scene-grip", { type: "button", title: "Drag to move the scene", "aria-label": `Move ${s.title}` }, icon("move")) : null,
+      title, pick,
+      onlyScene == null ? btn("", { icon: "trash", size: "sm", kind: "ghost", title: "Delete this scene", onclick: () => { mutate(() => doc.scenes.splice(doc.scenes.indexOf(s), 1)); undoToast("Scene deleted"); } }) : null),
+    kind === "always" ? h("p.tiny.faint", { style: { margin: 0 } }, "Stays on screen in live mode, whatever scene is open.") : null,
+    listEl(s.blocks), addButton(s.blocks));
+    if (s === focusOn) requestAnimationFrame(() => { title.focus(); title.select(); });
+    return el;
+  }
+
+  function details() {
+    const field = (key, label, ph) => h("div.field", h("label", label), h("input.input.sm", { value: frontGet(doc.front, key), placeholder: ph, onfocus: snapshot,
+      oninput: (e) => { doc.front = frontSet(doc.front, key, e.target.value); doc.hasFront = true; changed(); } }));
+    return h("div.be-details", field("title", "Session title", ""), field("eyebrow", "Line above the title", "The campaign, or the arc"),
+      field("lede", "One line on what this session is about", ""));
+  }
+
+  // ---- drawing and dragging -----------------------------------------------------------------
+
+  function sync(evt) {
+    for (const l of new Set([evt.from, evt.to])) l._arr.splice(0, l._arr.length, ...[...l.children].map((c) => c._block).filter(Boolean));
+    changed();
+  }
+
+  function draw() {
+    closeMenu();
+    const y = root.scrollTop;
+    for (const s of sortables) s.destroy();
+    const scenes = h("div.be-scenes", shownScenes().map(sceneEl));
+    const hasAlways = doc.scenes.some((s) => sceneKind(s.attrs) === "always");
+    clear(root, onlyScene == null ? details() : null, scenes,
+      onlyScene == null ? h("div.row", btn("Add a scene", { icon: "plus", size: "sm", onclick: () => mutate(() => { doc.scenes.push(focusOn = { title: "New Scene", attrs: "", blocks: [] }); }) }),
+        hasAlways ? null : btn("Add an Always up column", { icon: "columns", size: "sm", kind: "ghost", title: "A column that stays on screen in live mode, whatever scene is open",
+          onclick: () => mutate(() => { const note = { type: "note", arg: "", body: "" }; doc.scenes.push({ title: "Always up", attrs: "always", blocks: [note] }); focusOn = note; }) })) : null);
+    const common = { animation: 150, fallbackOnBody: true, swapThreshold: 0.65, ghostClass: "be-ghost", onStart: snapshot };
+    sortables = [...root.querySelectorAll(".be-list")].map((l) => new Sortable(l, { ...common, draggable: ".be-block", handle: ".be-grip", onEnd: sync,
+      group: { name: "blocks", put: (to, from, dragged) => !(dragged._block?.type === "columns" && to.el.closest(".be-col")) } }));
+    if (onlyScene == null) sortables.push(new Sortable(scenes, { ...common, draggable: ".be-scene", handle: ".be-scene-grip",
+      onEnd: () => {
+        doc.scenes = [...scenes.children].map((c) => c._scene);
+        // words written before the first heading can only come first
+        doc.scenes.sort((a, b) => (b.title == null) - (a.title == null));
+        draw();
+        changed();
+      } }));
+    focusOn = null;
+    root.scrollTop = y;
+  }
+
+  root.addEventListener("focusin", (e) => { const l = e.target.closest(".be-block")?.parentElement; if (l?._arr) lastArr = l._arr; });
+  root.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  root.addEventListener("drop", async (e) => {
+    const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
+    if (!files.length) return;
+    e.preventDefault();
+    const arr = e.target.closest(".be-col, .be-scene")?.querySelector(":scope > .be-list")?._arr || target();
+    const made = (await Promise.all(files.map(imageBlock))).filter(Boolean);
+    if (made.length) mutate(() => arr.push(...made));
+  });
+  const onKey = (e) => {
+    if (!root.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.shiftKey || e.target.closest?.("input, textarea, select")) return;
+    e.preventDefault();
+    undo();
+  };
+  document.addEventListener("keydown", onKey);
+
+  draw();
+  return {
+    el: root,
+    getText: () => dumpPlan(doc),
+    setText(t) { doc = parsePlan(t); undoStack.length = 0; draw(); },
+    /** Add Markdown from outside (a suggested scene, a loose thread): scenes go to the end, blocks to where the cursor last was. */
+    insertMarkdown(md) {
+      const part = parsePlan(md);
+      mutate(() => {
+        for (const s of part.scenes) {
+          if (s.title != null) doc.scenes.push(focusOn = s);
+          else target().push(...s.blocks);
+        }
+      });
+    },
+    undo,
+    destroy() { closeMenu(); document.removeEventListener("keydown", onKey); for (const s of sortables) s.destroy(); },
+  };
+}
