@@ -153,10 +153,22 @@ export default {
         nm.title = "Open its page beside the scene";
         nm.addEventListener("click", () => showPage(pid));
         nm.addEventListener("keydown", (e) => { if (e.key === "Enter") showPage(pid); });
-        cardEl.querySelectorAll(".stock li:not(.out)").forEach((li) => {
+        const again = () => { loadScene(); loadAlways(); };
+        const smallBtn = (text, title, onclick) => {
+          const b = doc.createElement("button");
+          b.className = "sellbtn";
+          b.textContent = text;
+          b.title = title;
+          b.addEventListener("click", async (e) => { e.stopPropagation(); try { await onclick(); again(); } catch (err) { toastError(err); } });
+          return b;
+        };
+        if (cardEl.querySelector(".stock")) cardEl.append(smallBtn("Undo this session's sales", "Puts back everything sold this session. Coins and items already changed in Foundry stay as they are.",
+          () => api.vault_put_back(pid, sid)));
+        cardEl.querySelectorAll(".stock li").forEach((li) => {
           const sell = doc.createElement("button");
           sell.className = "sellbtn";
           sell.textContent = "Sell";
+          sell.hidden = li.classList.contains("out");
           sell.title = `The party buys one ${li.dataset.item}`;
           sell.addEventListener("click", async (e) => {
             e.stopPropagation();
@@ -177,7 +189,7 @@ export default {
               loadAlways();
             } catch (err) { toastError(err); }
           });
-          li.append(sell);
+          li.append(sell, smallBtn("+1", `Put one ${li.dataset.item} back: takes back the last sale, or adds one to the stock`, () => api.vault_put_back(pid, sid, li.dataset.item)));
         });
       });
     };

@@ -27,14 +27,16 @@ const KINDS = {
   callout: ["Callout", "info", "A highlighted aside.", "Title (optional)"],
 };
 const fenced = (type, body = "") => () => ({ type, arg: "", body });
+// the block list, in the groups it's shown in: [name, icon, what makes the block, group]
+const of = (group, key, make = fenced(key)) => [KINDS[key][0], KINDS[key][1], make, group];
 const PALETTE = [
-  ["text", fenced("text")], ["read", fenced("read")], ["divine", fenced("divine")],
-  ["NPC lines", "list", fenced("text", "- **When asked about…**\n  > Something they might say.\n  > Another option.")],
-  ["note", fenced("note")], ["image", null], ["columns", () => ({ type: "columns", cols: [{ title: "", blocks: [] }, { title: "", blocks: [] }] })],
-  ["pc", fenced("pc")], ["act", fenced("act")], ["stat", fenced("stat")],
-  ["Table", "grid", fenced("text", "| Item | Price | Notes |\n|---|---|---|\n|  |  |  |")],
-  ["cast", fenced("cast")], ["cue", fenced("cue")],
-].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
+  of("Writing", "text"), of("Writing", "read"), of("Writing", "divine"),
+  ["NPC lines", "list", fenced("text", "- **When asked about…**\n  > Something they might say.\n  > Another option."), "Writing"],
+  of("Writing", "note"), ["Table", "grid", fenced("text", "| Item | Price | Notes |\n|---|---|---|\n|  |  |  |"), "Writing"],
+  of("Layout", "columns", () => ({ type: "columns", cols: [{ title: "", blocks: [] }, { title: "", blocks: [] }] })), of("Layout", "image", null),
+  of("People and fights", "pc"), of("People and fights", "act"), of("People and fights", "stat"), of("People and fights", "cast"),
+  of("Foundry", "cue"),
+];
 
 // lore pages get their own short list: what the page viewer knows how to show
 const PAGE_PALETTE = [
@@ -44,11 +46,11 @@ const PAGE_PALETTE = [
 
 // {kind:Name} links that run in Foundry from live mode: [name in the block list, icon, kind, what the box asks for]
 const LINKS = [
-  ["Sound or music", "volume", "sound", "A playlist or a track in Foundry"],
-  ["Foundry scene", "flag", "scene", "A scene in Foundry"],
-  ["Monster or NPC token", "claw", "actor", "An actor in Foundry"],
-  ["Roll table", "dice", "table", "A roll table in Foundry, or a lore page tagged #table"],
-  ["Handout", "image", "handout", "One of your handouts"],
+  ["Foundry link: sound or music", "volume", "sound", "A playlist or a track in Foundry"],
+  ["Foundry link: scene", "flag", "scene", "A scene in Foundry"],
+  ["Foundry link: monster or NPC", "claw", "actor", "An actor in Foundry"],
+  ["Foundry link: roll table", "dice", "table", "A roll table in Foundry, or a lore page tagged #table"],
+  ["Foundry link: handout", "image", "handout", "One of your handouts"],
 ];
 
 const LINK = /^\{(actor|monster|table|scene|sound|playlist|handout):\s*([^{}]+?)\s*\}$/;
@@ -138,15 +140,20 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     };
     const drawList = () => {
       const q = filter.value.trim().toLowerCase();
-      shown = [...(page ? PAGE_PALETTE : PALETTE), ...(page ? [] : LINKS.map(([name, ic, kind, ask]) => [name, ic, () => pickLink(kind, name, ask)])), ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id)])].filter(([name]) => name.toLowerCase().includes(q));
+      shown = [...(page ? PAGE_PALETTE : PALETTE), ...(page ? [] : LINKS.map(([name, ic, kind, ask]) => [name, ic, () => pickLink(kind, name, ask), "Foundry"])),
+        ...(vaultList || []).map((e) => [e.title, VAULT_KINDS[e.kind][1], () => vaultRef(e.id), "GM vault"])].filter(([name]) => name.toLowerCase().includes(q));
       at = Math.min(at, Math.max(0, shown.length - 1));
-      clear(list, shown.length ? shown.map((p, i) => h("button.be-menu-item", { type: "button", role: "option", class: i === at ? "on" : "", "aria-selected": i === at,
-        onclick: () => choose(p), onmousemove: () => { if (at !== i) { at = i; drawList(); } } }, icon(p[1]), h("span", p[0])))
+      const item = (p) => { const i = shown.indexOf(p); return h("button.be-menu-item", { type: "button", role: "option", class: i === at ? "on" : "", "aria-selected": i === at,
+        onclick: () => choose(p), onmousemove: () => { if (at !== i) { at = i; drawList(); } } }, icon(p[1]), h("span", p[0])); };
+      // each group is a column of its own, so the whole list shows without scrolling
+      const groups = [...new Set(shown.map((p) => p[3] || ""))];
+      list.classList.toggle("grouped", groups.length > 1);
+      clear(list, shown.length ? groups.map((g) => h("div.be-menu-col", g ? h("div.be-menu-group", g) : null, shown.filter((p) => (p[3] || "") === g).map(item)))
         : h("p.small.faint", { style: { margin: "var(--s2)" } }, "No block by that name."));
     };
     filter.addEventListener("input", () => { at = 0; drawList(); });
     filter.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % (shown.length || 1); drawList(); list.children[at]?.scrollIntoView({ block: "nearest" }); }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % (shown.length || 1); drawList(); list.querySelectorAll("button")[at]?.scrollIntoView({ block: "nearest" }); }
       else if (e.key === "Enter" && shown[at]) { e.preventDefault(); choose(shown[at]); }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); anchor.focus(); }
     });
@@ -155,7 +162,8 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     document.body.append(menu);
     const r = anchor.getBoundingClientRect(), mh = menu.offsetHeight;
     menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
-    menu.style.top = (r.bottom + mh + 8 > window.innerHeight && r.top - mh - 4 > 0 ? r.top - mh - 4 : r.bottom + 4) + "px";
+    // below the button when it fits, else above, else wherever it's all on screen
+    menu.style.top = Math.max(8, r.bottom + mh + 8 <= window.innerHeight ? r.bottom + 4 : r.top - mh - 4 > 0 ? r.top - mh - 4 : window.innerHeight - mh - 8) + "px";
     document.addEventListener("mousedown", outside, true);
     filter.focus();
   }
@@ -359,13 +367,18 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     mutate(() => { arr.splice(i, 1, ...made); focusOn = made.find((x) => x.type === "gm") || made[0]; });
   }
 
-  function blockEl(b, arr) {
+  function blockEl(b, arr, nested) {
     const known = KINDS[b.type];
     const [name, ic, hint, argHint] = known || [b.type, "box", "", "Options"];
     const grip = h("button.be-grip", { type: "button", title: "Drag to move. Alt+Up and Alt+Down move it too.", "aria-label": `Move ${name}` }, icon("move"));
     const del = btn("", { icon: "x", size: "sm", kind: "ghost", title: "Delete this block", onclick: () => remove(b, arr) });
     del.classList.add("be-del");
     const el = h(`div.be-block.be-${known ? b.type : "other"}`, grip);
+    if (!page && !nested && b.type !== "columns") {
+      // any block can have something beside it: it moves into the first of two columns, ready for a neighbour
+      el.append(h("button.be-lock", { type: "button", title: "Put something beside this block: makes two columns with this block in the first",
+        onclick: () => mutate(() => { arr[arr.indexOf(b)] = { type: "columns", cols: [{ title: "", blocks: [b] }, { title: "", blocks: [] }] }; }) }, icon("columns")));
+    }
     if (page) {
       const lock = h("button.be-lock", { type: "button", "aria-pressed": b.type === "gm", title: b.type === "gm" ? "GM only. Click to let players see it." : "Make this GM only (Ctrl+Shift+G does it for the words you select)",
         onclick: () => gmOnly(b, arr, el.querySelector(".be-area")) }, icon("lock"));
@@ -400,8 +413,14 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       h("div.be-cols", b.cols.map((c) => h("div.be-col",
         h("div.be-head",
           h("input.be-label", { value: c.title, placeholder: "Column title (optional)", "aria-label": "Column title", onfocus: snapshot, oninput: (e) => { c.title = e.target.value; changed(); } }),
-          b.cols.length > 1 ? btn("", { icon: "x", size: "sm", kind: "ghost", title: "Remove this column", onclick: () => { mutate(() => b.cols.splice(b.cols.indexOf(c), 1)); if (c.blocks.length) undoToast("Column removed"); } }) : null),
-        listEl(c.blocks), addButton(c.blocks)))));
+          b.cols.length > 1 ? btn("", { icon: "x", size: "sm", kind: "ghost", title: "Remove this column", onclick: () => {
+            mutate(() => {
+              b.cols.splice(b.cols.indexOf(c), 1);
+              if (b.cols.length === 1) arr.splice(arr.indexOf(b), 1, ...b.cols[0].blocks);     // one column left is no columns at all
+            });
+            if (c.blocks.length) undoToast("Column removed");
+          } }) : null),
+        listEl(c.blocks, true), addButton(c.blocks)))));
     } else {
       add(el, h("div.be-head", h("span.be-kind", icon(ic), name),
         argHint || b.arg ? h("input.be-label", { value: b.arg, placeholder: argHint || "", "aria-label": argHint || "Options", onfocus: snapshot, oninput: (e) => { b.arg = e.target.value; changed(); } }) : h("div.spacer"),
@@ -411,8 +430,8 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     return el;
   }
 
-  function listEl(arr) {
-    const el = h("div.be-list", arr.map((b) => blockEl(b, arr)));
+  function listEl(arr, nested = false) {
+    const el = h("div.be-list", arr.map((b) => blockEl(b, arr, nested)));
     el._arr = arr;
     return el;
   }

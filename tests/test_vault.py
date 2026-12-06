@@ -194,3 +194,20 @@ def test_a_shops_card_lists_what_it_sold_this_session(a):
     a.vault_sell(shop["id"], "Rope", s1)
     a.vault_sell(shop["id"], "Oil", s1)
     assert "<dt>Sold</dt><dd>Rope ×2, Oil</dd>" in a.live_scene(s1, "s1") and "<dt>Sold</dt>" not in a.live_scene(s2, "s1")
+
+
+def test_putting_stock_back(a):
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "Stall", "stock": [{"name": "Rope", "price": "1 gp", "qty": 3}, {"name": "Oil", "qty": 1}]})
+    sid = camp.create_session("One", 1)
+    for item in ("Rope", "Rope", "Oil"):
+        a.vault_sell(shop["id"], item, sid)
+    back = a.vault_put_back(shop["id"], sid, "Rope")
+    assert back["stock"][0]["qty"] == 2 and back["sold"] == ["Session 1: sold Rope", "Session 1: sold Oil"]
+    back = a.vault_put_back(shop["id"], sid)                                       # everything from this session
+    assert [s["qty"] for s in back["stock"]] == [3, 1] and back["sold"] == []
+    assert a.vault_put_back(shop["id"], sid, "Rope")["stock"][0]["qty"] == 4          # nothing to take back: one more in stock
+    a.vault_save({**back, "restocks": True})
+    a.vault_sell(shop["id"], "Oil", sid)
+    again = a.vault_put_back(shop["id"], sid, "Oil")
+    assert again["sold"] == [] and again["stock"][1]["qty"] == 1                   # a restocking shop's numbers don't move

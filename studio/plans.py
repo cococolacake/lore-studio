@@ -382,6 +382,7 @@ def _columns(body):
             loose.extend(body[i:j + 1])
         i = j + 1
     flush_loose()
+    cols = [(t, b) for t, b in cols if t or any(x.strip() for x in b)]       # a column with nothing in it yet takes no room
     return '<div class="cols">' + "".join(
         f'<div class="col">{f"<h3 class=col-title>{inline(t)}</h3>" if t else ""}{blocks(chr(10).join(b))}</div>' for t, b in cols) + "</div>"
 
@@ -538,6 +539,8 @@ NOTES_IN_APP = (
     "html[data-notes][data-theme]{--fg:var(--text);--muted:var(--text-2);--display:var(--font-display);"
     "--gold:var(--warn);--gold-wash:var(--warn-soft);--ember:var(--bad);--ember-wash:var(--bad-soft);--free:var(--good)}"
     "html[data-notes] body{font-family:var(--font)}"
+    # the notes fill the frame they're shown in; saved notes keep a width that reads well in a browser tab
+    "html[data-notes] .wrap{max-width:none}html[data-notes] .wrap.split{grid-template-columns:minmax(0,1fr) minmax(280px,24%)}"
     # a CSS theme may paint the app's page background; the notes already sit on one
     "html[data-notes] body.live{background:transparent}"
     "html[data-notes][data-style] body::before{content:none}"
@@ -702,7 +705,7 @@ def render_scene(text, scene_id):
             ".cue{cursor:pointer;box-shadow:0 0 0 1px var(--accent)}.cue:hover{filter:brightness(.96)}.cue:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
             ".cue.off{cursor:not-allowed;filter:grayscale(1);opacity:.55;box-shadow:0 0 0 1px var(--line)}.cue.busy{opacity:.6}"
             ".vcard[data-vault] .nm{cursor:pointer}.vcard[data-vault] .nm:hover{text-decoration:underline}"
-            ".stock li{grid-template-columns:1fr auto auto auto}.sellbtn{all:unset;box-sizing:border-box;padding:0 8px;border-radius:6px;font-size:12px;font-weight:700;"
+            ".stock li{grid-template-columns:1fr auto auto auto auto}.sellbtn+.sellbtn{background:none;box-shadow:inset 0 0 0 1px var(--line)}.vcard>.sellbtn{align-self:flex-start;padding:2px 8px}.sellbtn{all:unset;box-sizing:border-box;padding:0 8px;border-radius:6px;font-size:12px;font-weight:700;"
             "color:var(--accent-text);background:var(--accent-soft);cursor:pointer}.sellbtn:hover{box-shadow:0 0 0 1.5px currentColor}.sellbtn:focus-visible{box-shadow:0 0 0 2px var(--accent)}"
             ".cols{display:flex;flex-wrap:wrap}.col{flex:1 1 200px;position:relative}.col-title{padding-right:28px}"
             ".colbtn{all:unset;box-sizing:border-box;position:absolute;top:-4px;right:0;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;"

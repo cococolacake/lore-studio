@@ -192,6 +192,25 @@ def sell(camp, pid, item, session=""):
     return {**entry(camp, pid), "left": _left(row, sold, session, restocks)}
 
 
+def put_back(camp, pid, session="", item=None):
+    """Take back this session's sales of one item (the latest one), or of everything when no item is named.
+    A shop that doesn't restock gets the stock back too. With no sale to take back, one is simply added to the stock."""
+    meta, body = _read(camp, pid)
+    if meta.get("vault") != "shop":
+        raise CampaignError("Only a shop has stock.")
+    stock, sold = _stock(body)
+    mine = [i for i, x in enumerate(sold) if x.startswith(f"{session}: sold ") and (item is None or x == f"{session}: sold {item}")] if session else []
+    undo = mine if item is None else mine[-1:]
+    back = [sold[i].split(": sold ", 1)[1] for i in undo] or ([item] if item else [])
+    sold = [x for i, x in enumerate(sold) if i not in undo]
+    if not meta.get("restocks"):
+        for row in stock:
+            if row["qty"] is not None:
+                row["qty"] += back.count(row["name"])
+    camp.write_page(pid, meta, _shop_body(_notes(body), stock, sold, _parts(body)[2]))
+    return entry(camp, pid)
+
+
 # ---- in session plans ---------------------------------------------------------------------
 
 def _tweaks(body, kind):

@@ -205,6 +205,10 @@ class LoreApi:
         label = vault.session_label(next(s for s in c.sessions() if s["id"] == sid)) if sid else ""
         return vault.sell(c, pid, item, label)
 
+    def vault_put_back(self, pid, sid, item=None):
+        c = self._camp()
+        return vault.put_back(c, pid, vault.session_label(next(s for s in c.sessions() if s["id"] == sid)), item)
+
     def vault_uses(self, pid):
         """The sessions whose plans point at this entry: [{id, label}]."""
         return [{"id": s["id"], "label": vault.session_label(s)} for s, _ in vault.uses(self._camp(), pid)]
