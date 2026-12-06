@@ -77,3 +77,22 @@ def test_session_details_edit_one_line_of_frontmatter():
     assert meta["title"] == 'Tide & "Bone"' and meta["lede"] == "A new line." and meta["first_scene"] == 6
     meta, body = frontmatter.parse(got[1]["retitled"])
     assert meta == {"title": 'Tide & "Bone"', "lede": "A new line."} and body.startswith("## Only a scene")
+
+
+def test_cues_find_what_they_point_at_even_after_a_rename():
+    cue = "scene: The Tavern #s1\nplay: Old Name #p1\nstop: Rain\nplace: Goblin x3\nroll: Gone #t9\nstop all\nnot a step"
+    inv = {"scenes": [{"id": "s1", "name": "The Tavern"}], "tables": [], "actors": [{"id": "a1", "name": "goblin"}],
+           "playlists": [{"id": "p1", "name": "Tavern Night", "sounds": [{"id": "x1", "name": "Rain"}]}]}
+    res = subprocess.run(["node", str(ROOT / "tests" / "planblocks.mjs")], input=json.dumps({"cue": cue, "inv": inv}),
+                         capture_output=True, text=True, encoding="utf-8", check=True)
+    got = json.loads(res.stdout)
+    assert got["text"] == cue.rsplit("\n", 1)[0]
+    assert got["acts"][3] == {"do": "place", "name": "Goblin", "id": "", "count": 3}
+    assert got["found"] == ["The Tavern", "Tavern Night", "Rain", "goblin", None, "all"]      # by id first, then by name
+
+
+def test_a_cue_renders_as_one_button():
+    html = plans.render("## Inn\n:::cue Enter the inn\nscene: The Tavern #s1\nplace: Goblin x3\nstop all\n:::\n")
+    assert '<span class="nm">&#9654;&#xFE0E; Enter the inn</span><span class="ln">Go to The Tavern · Place Goblin ×3 · Stop all sound</span>' in html
+    assert "&quot;id&quot;: &quot;s1&quot;" in html and "&quot;count&quot;: 3" in html
+    assert through_blocks(["## Inn\n:::cue Enter the inn\nscene: The Tavern #s1\n:::\n"])[0]["scenes"] == [["Inn", "", ["cue"]]]

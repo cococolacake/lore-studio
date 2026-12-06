@@ -6,6 +6,7 @@ import { h, btn, clear, toast, toastError } from "./dom.js";
 import { icon } from "./icons.js";
 import { parsePlan, dumpPlan, frontGet, frontSet, SCENE_KINDS, sceneKind } from "./planblocks.js";
 import { vaultForm, VAULT_KINDS, VAULT_FIELDS } from "./vault.js";
+import { CUE_VERBS, parseCue, dumpCue, choices, resolve } from "./cues.js";
 
 // type: [name, icon, hint shown while the block is empty, hint for the line beside the name]
 const KINDS = {
@@ -21,6 +22,7 @@ const KINDS = {
   image: ["Picture", "image"],
   columns: ["Columns", "columns"],
   vault: ["From the vault", "book"],
+  cue: ["Foundry cue", "play", "", "What the button says, like: Enter the inn"],
 };
 const fenced = (type, body = "") => () => ({ type, arg: "", body });
 const PALETTE = [
@@ -29,7 +31,7 @@ const PALETTE = [
   ["note", fenced("note")], ["image", null], ["columns", () => ({ type: "columns", cols: [{ title: "", blocks: [] }, { title: "", blocks: [] }] })],
   ["pc", fenced("pc")], ["act", fenced("act")], ["stat", fenced("stat")],
   ["Table", "grid", fenced("text", "| Item | Price | Notes |\n|---|---|---|\n|  |  |  |")],
-  ["cast", fenced("cast")],
+  ["cast", fenced("cast")], ["cue", fenced("cue")],
 ].map((p) => (p.length === 2 ? [KINDS[p[0]][0], KINDS[p[0]][1], p[1]] : p));
 
 const autoGrows = CSS.supports("field-sizing", "content");
@@ -218,6 +220,44 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
         : [...Object.values(e.fields).filter(Boolean), e.notes.split("\n")[0]].filter(Boolean).join(" · ")));
   }
 
+  // ---- Foundry cues: lines picked from what the GM's Foundry world has ----------------------
+
+  let inv = null;
+  async function loadInv() {
+    inv = await api.foundry_inventory().catch(() => ({ connected: false }));
+    if (root.querySelector(".be-cue")) draw();
+  }
+  function cueBlock(el, b, del) {
+    if (!inv) { inv = { connected: false }; loadInv(); }
+    // steps live on the block while it's open, so one you haven't picked a target for yet isn't dropped
+    const acts = b.steps || (b.steps = parseCue(b.body));
+    const write = (redraw) => { b.body = dumpCue(acts); if (redraw) draw(); changed(); };
+    const row = (a) => {
+      const kind = h("select.select.sm", { "aria-label": "What to do", onchange: () => { snapshot(); Object.assign(a, kind.value === "stopall" ? { do: "stopall" } : { do: kind.value, name: "", id: "" }); write(true); } },
+        [...Object.entries(CUE_VERBS).map(([k, [label]]) => [k, label]), ["stopall", "Stop all sound"]].map(([k, label]) => h("option", { value: k, selected: k === a.do }, label)));
+      let pick = null, note = null;
+      if (a.do !== "stopall") {
+        const found = inv.connected ? resolve(inv, a) : null;
+        // renamed in Foundry: the cue follows the id and takes the new name
+        if (found && (found.name !== a.name || found.id !== a.id)) { a.name = found.name; a.id = found.id; b.body = dumpCue(acts); }
+        const all = inv.connected ? choices(inv, a.do) : [];
+        pick = h("select.select.sm.grow", { "aria-label": "Which one", disabled: !inv.connected, onchange: () => { snapshot(); const t = all.find((x) => x.id === pick.value); Object.assign(a, { name: t.name, id: t.id }); write(true); } },
+          found ? null : h("option", { value: "", selected: true, disabled: true }, a.name || "Pick one…"),
+          all.map((x) => h("option", { value: x.id, selected: found?.id === x.id }, x.playlist ? `Track: ${x.name}` : x.name)));
+        if (inv.connected && a.name && !found) note = h("span.tiny.be-missing", `Can't find: ${a.name}. Pick a replacement.`);
+      }
+      return h("div.be-cue-row", kind, pick,
+        a.do === "place" ? h("input.input.sm.be-count", { type: "number", min: 1, value: a.count || 1, title: "How many", "aria-label": "How many", onfocus: snapshot, oninput: (e) => { a.count = Math.max(1, Math.floor(Number(e.target.value) || 1)); write(false); } }) : null,
+        btn("", { icon: "x", size: "sm", kind: "ghost", title: "Remove this step", onclick: () => { snapshot(); acts.splice(acts.indexOf(a), 1); write(true); } }), note);
+    };
+    el.classList.toggle("off", !inv.connected);
+    add(el, h("div.be-head", h("span.be-kind", icon("play"), "Foundry cue"),
+      h("input.be-label", { value: b.arg, placeholder: KINDS.cue[3], "aria-label": "What the button says", onfocus: snapshot, oninput: (e) => { b.arg = e.target.value; changed(); } }), del),
+    acts.map(row),
+    h("div.row", btn("Add a step", { icon: "plus", size: "sm", kind: "ghost", onclick: () => { snapshot(); acts.push({ do: acts.some((x) => x.do === "scene") ? "play" : "scene", name: "", id: "" }); draw(); } }),
+      inv.connected ? null : h("span.tiny.faint", "Foundry isn't connected, so there's nothing to pick from yet. Steps you already set are kept.")));
+  }
+
   // ---- one block ----------------------------------------------------------------------------
 
   function remove(b, arr, quiet = false) {
@@ -268,6 +308,9 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
       add(el, h("div.be-head", h("span.be-kind", icon(ic), name), h("div.spacer"), del),
         h("img.be-img", { src: imageUrl(b.src), alt: b.alt }),
         h("input.input.sm", { value: b.alt, placeholder: "Caption (optional)", "aria-label": "Caption", onfocus: snapshot, oninput: (e) => { b.alt = e.target.value; changed(); } }));
+    } else if (b.type === "cue") {
+      el.classList.add("be-cue");
+      cueBlock(el, b, del);
     } else if (b.type === "vault") {
       el.classList.add("be-vault");
       vaultBlock(el, b, del);

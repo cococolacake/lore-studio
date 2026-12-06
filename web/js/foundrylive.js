@@ -1,5 +1,6 @@
 // Live mode's Foundry panel: roll tables, monsters (stat blocks, tokens), scenes and sounds, one click each.
 // Works through the Lore Studio Bridge module, so the GM's Foundry does the actual rolling and placing.
+import { runCue } from "./cues.js";
 import { api } from "./api.js";
 import { h, btn, card, clear, toast, toastError, modal } from "./dom.js";
 import { icon } from "./icons.js";
@@ -284,5 +285,15 @@ export function foundryPanel(ctx, { sceneLinks = () => [], sessionId = null } = 
     drawList();
   };
   refresh();
-  return { el: box, act, refresh: () => { if (inv) drawList(); } };
+  /** Run a plan's cue block. Lines that point at something Foundry no longer has are skipped and named. */
+  const cue = async (title, actions) => {
+    if (!inv?.connected) return toast("Foundry isn't connected", "Open your world as GM with Lore Studio Bridge on.", "warn", "dice", 6000);
+    try {
+      const missing = await runCue(inv, actions);
+      if (missing.length) toast(`Can't find: ${missing.join(", ")}`, "The rest of the cue ran. Use Rearrange to pick a replacement.", "warn", "alert", 9000);
+      else toast(title || "Cue", "Done in Foundry.", "good", "check", 2500);
+      refresh();
+    } catch (e) { toastError(e); }
+  };
+  return { el: box, act, cue, connected: () => !!inv?.connected, refresh: () => { if (inv) drawList(); } };
 }

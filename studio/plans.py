@@ -40,12 +40,14 @@ expandable menus. Colours and fonts follow Lore Studio's theme.
     :::stat Goblin Boss | Small humanoid · AC 17 · HP 21   (a stat block: name, then the summary line)
     :::columns                                (blocks side by side: one :::col Title ... ::: per column)
     ![A caption](images/map.png)              (a picture, on a line of its own)
+    :::cue Enter the inn                      (one click in live mode: "scene: The Inn", "play: Tavern Night", "stop all"...)
     :::card John Doe | NPC                    (a card: "Key: value" lines, then "- item | price | left" rows, then notes)
 
 Heading options in {braces}: #id, .branch / .divine / .free (colour of the tag), tag="...", short="..." (index chip).
 A scene marked {always} isn't a scene to play: live mode keeps it on screen beside whichever scene is open.
 """
 import html as htmllib
+import json
 import re
 from html.parser import HTMLParser
 
@@ -279,6 +281,9 @@ def blocks(src):
             elif kind == "card":
                 flush_gm()
                 out.append(_card(arg, body))
+            elif kind == "cue":
+                flush_gm()
+                out.append(_cue(arg, body))
             elif kind == "cast":
                 flush_gm()
                 items = []
@@ -308,6 +313,26 @@ def blocks(src):
 
 
 IMAGE = re.compile(r"^!\[([^\]]*)\]\(((?:images/|/c/|https?://)[^)\s]+)\)$")
+
+
+CUE_SAYS = {"scene": "Go to", "play": "Play", "stop": "Stop", "roll": "Roll", "place": "Place"}
+
+
+def _cue(title, body):
+    """A Foundry cue: several things done in Foundry with one click in live mode. In saved notes it's a line saying what it does."""
+    acts = []
+    for ln in body:
+        if re.match(r"^\s*stop all\s*$", ln, re.I):
+            acts.append({"do": "stopall"})
+            continue
+        m = re.match(r"^\s*(scene|play|stop|roll|place)\s*:\s*(.*?)(?:\s+x(\d+))?(?:\s+#(\S+))?\s*$", ln, re.I)
+        if m and m.group(2):
+            acts.append({"do": m.group(1).lower(), "name": m.group(2), "id": m.group(4) or "",
+                         **({"count": max(1, int(m.group(3) or 1))} if m.group(1).lower() == "place" else {})})
+    says = " · ".join("Stop all sound" if a["do"] == "stopall" else f'{CUE_SAYS[a["do"]]} {a["name"]}' + (f' ×{a["count"]}' if a.get("count", 1) > 1 else "")
+                      for a in acts)
+    return (f'<div class="cue" data-cue="{E(json.dumps(acts))}"><span class="nm">&#9654;&#xFE0E; {inline(title) or "Cue"}</span>'
+            f'<span class="ln">{E(says) or "Nothing to do yet"}</span></div>')
 
 
 def _card(arg, body):
@@ -597,6 +622,8 @@ details.act .body{{padding:14px 16px 18px;display:flex;flex-direction:column;gap
 .vcard dl{{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}}.vcard dt{{color:var(--muted);font-size:13px;padding-top:2px}}.vcard dd{{margin:0}}.vcard dd.secret{{color:var(--ember)}}
 .stock{{list-style:none;margin:0;padding:0}}.stock li{{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--line)}}
 .stock .t{{font-size:13px;color:var(--muted);white-space:nowrap}}.stock li.out>span:first-child{{text-decoration:line-through;color:var(--muted)}}
+.cue{{display:flex;flex-direction:column;gap:2px;align-self:flex-start;border-radius:14px;padding:10px 16px;background:var(--accent-soft);max-width:100%}}
+.cue .nm{{font-weight:650;color:var(--accent-text)}}.cue .ln{{font-size:13px;color:var(--muted)}}
 figure.img{{margin:0;display:flex;flex-direction:column;gap:6px}}figure.img img{{max-width:100%;border-radius:14px;display:block}}
 figure.img figcaption{{font-size:13px;color:var(--muted)}}
 .kv{{font-size:13px;color:var(--muted);letter-spacing:.03em;font-style:normal}}
@@ -658,6 +685,8 @@ def render_scene(text, scene_id):
             ".gm li.done>.tickbox{background:var(--accent);box-shadow:none}"
             ".gm li.done>.tickbox::after{content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}"
             ".gm li.done{color:var(--muted)}.gm li.done>:not(.tickbox):not(ul):not(ol){text-decoration:line-through;text-decoration-color:var(--accent)}"
+            ".cue{cursor:pointer;box-shadow:0 0 0 1px var(--accent)}.cue:hover{filter:brightness(.96)}.cue:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+            ".cue.off{cursor:not-allowed;filter:grayscale(1);opacity:.55;box-shadow:0 0 0 1px var(--line)}.cue.busy{opacity:.6}"
             ".vcard[data-vault] .nm{cursor:pointer}.vcard[data-vault] .nm:hover{text-decoration:underline}"
             ".stock li{grid-template-columns:1fr auto auto auto}.sellbtn{all:unset;box-sizing:border-box;padding:0 8px;border-radius:6px;font-size:12px;font-weight:700;"
             "color:var(--accent-text);background:var(--accent-soft);cursor:pointer}.sellbtn:hover{box-shadow:0 0 0 1.5px currentColor}.sellbtn:focus-visible{box-shadow:0 0 0 2px var(--accent)}"

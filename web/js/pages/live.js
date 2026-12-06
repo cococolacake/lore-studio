@@ -126,6 +126,24 @@ export default {
         if (el.dataset.fl === "table" && tables.rollByName(el.dataset.name)) return;
         fpanel.act(el.dataset.fl, el.dataset.name);
       }));
+      // a cue does its lines in Foundry with one click; it's greyed out while Foundry isn't connected
+      doc.querySelectorAll(".cue").forEach((el) => {
+        el.tabIndex = 0;
+        el.setAttribute("role", "button");
+        const paint = () => { const on = fpanel.connected(); el.classList.toggle("off", !on); el.title = on ? "Do this in Foundry" : "Foundry isn't connected"; };
+        paint();
+        el.addEventListener("mouseenter", paint);
+        const go = async (e) => {
+          e.stopPropagation();
+          paint();
+          if (el.classList.contains("busy")) return;
+          el.classList.add("busy");
+          await fpanel.cue(el.querySelector(".nm").textContent.replace(/^\S+\s/, ""), JSON.parse(el.dataset.cue));
+          el.classList.remove("busy");
+        };
+        el.addEventListener("click", go);
+        el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
+      });
       // cards from the GM vault: the name opens its page beside the scene, and a shop sells from its stock
       doc.querySelectorAll(".vcard[data-vault]").forEach((cardEl) => {
         const pid = cardEl.dataset.vault;
