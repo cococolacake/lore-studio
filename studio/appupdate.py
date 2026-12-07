@@ -97,16 +97,17 @@ def check(force=False):
     cache_file = paths.cache_dir() / "app_update.json"
     cache = read_json(cache_file, {}) or {}
     latest = cache.get("latest") if cache.get("channel", "release") == ch else None
+    error = None
     if force or latest is None or time.time() - (cache.get("checked") or 0) > EVERY:
         try:
             latest = _fetch_main() if ch == "main" else _fetch_release()
             write_json(cache_file, {"checked": time.time(), "channel": ch, "latest": latest})
-        except Exception:
-            pass   # offline or GitHub busy: just use what we knew
+        except Exception as e:   # offline or GitHub busy: use what we knew, and say why
+            error = str(getattr(e, "reason", None) or e)
     if not latest:
         newer = False
     elif ch == "main":
         newer = _main_is_newer(latest)
     else:
         newer = _ver(latest["tag"]) > _ver(__version__)
-    return {"current": __version__, "latest": latest, "newer": newer, "channel": ch}
+    return {"current": __version__, "latest": latest, "newer": newer, "channel": ch, "error": error}

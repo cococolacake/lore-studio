@@ -11,7 +11,7 @@ export function about(ctx, root) {
     if (u && !u.off) ctx.update = u;
     clear(upd, !u || u.off ? null
       : u.newer ? [h("span.small", h("b", u.latest.channel === "main" ? `New changes on main: ${u.latest.name}` : `${u.latest.tag} is available.`)), btn("Update now", { icon: "download", kind: "primary", size: "sm", onclick: () => updateNow(ctx, u.latest) })]
-      : h("span.small.muted", u.latest ? `You're up to date (latest is ${u.latest.tag}).` : "Couldn't reach GitHub."));
+      : h("span.small.muted", u.latest ? `You're up to date (latest is ${u.latest.tag}).` : (u.error ? `Couldn't reach GitHub: ${u.error}` : "Couldn't reach GitHub.")));
   };
   if (ctx.update) showUpd(ctx.update);
   const updates = card({ title: "Updates" },

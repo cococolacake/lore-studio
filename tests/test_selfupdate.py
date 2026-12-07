@@ -193,3 +193,16 @@ def test_main_git_update_pulls_main_only_on_main(tmp_path, monkeypatch):
     run("switch", "-q", "-c", "my-branch", cwd=app)
     with pytest.raises(RuntimeError, match="not main"):
         selfupdate.update(Task("u"))
+
+
+def test_failed_check_says_why(tmp_path, monkeypatch):
+    import urllib.error
+    from studio import paths
+    monkeypatch.setattr(paths, "cache_dir", lambda: tmp_path)
+    monkeypatch.setattr(appupdate, "channel", lambda: "release")
+
+    def fail(url):
+        raise urllib.error.URLError("certificate verify failed")
+    monkeypatch.setattr(appupdate, "_get", fail)
+    r = appupdate.check(force=True)
+    assert r["latest"] is None and r["error"] == "certificate verify failed"

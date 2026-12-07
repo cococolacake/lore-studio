@@ -15,6 +15,14 @@ mimetypes.add_type("font/woff2", ".woff2")  # the app window serves the bundled 
 if sys.version_info < (3, 10):
     sys.exit("Lore Studio needs Python 3.10 or newer.")
 
+try:
+    # Check HTTPS certificates the way the OS and browsers do. Python's own check can't fetch a root
+    # certificate Windows hasn't downloaded yet, which breaks updates, Claude and Discord on some PCs.
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:   # an older install that hasn't run Install.bat / the updater's pip step yet
+    pass
+
 from studio.api import Api
 
 
