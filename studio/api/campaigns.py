@@ -14,6 +14,15 @@ class CampaignsApi:
             return None
         return {"name": c.name, "path": str(c.root), "stats": c.stats(), "info": c.info}
 
+    def _forget_deleted(self):
+        """Drop recent campaigns whose folder was deleted. One whose parent folder is missing too is kept,
+        since that's more likely an unplugged or offline drive than a deleted campaign."""
+        recent = settings.get("recent_campaigns") or []
+        kept = [r for r in recent if campaign.is_campaign(r.get("path") or "")
+                or not Path(r.get("path") or "").parent.is_dir()]
+        if len(kept) != len(recent):
+            settings.save({"recent_campaigns": kept})
+
     def _remember(self, c):
         recent = [r for r in settings.get("recent_campaigns") or [] if r.get("path") != str(c.root)]
         recent.insert(0, {"path": str(c.root), "name": c.name})
