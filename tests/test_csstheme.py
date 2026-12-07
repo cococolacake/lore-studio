@@ -117,7 +117,7 @@ def _use(theme_id):
     settings.save({"theme": {**settings.load()["theme"], "css": theme_id}})
 
 
-def test_rename_pack_follows_the_theme_in_use():
+def test_rename_pack_follows_the_theme_in_use(api):
     api.add_css_pack(_zip({"pack.json": json.dumps({"name": "Sweets"}), "Peach.css": PEACH, "Blueberry.css": BLUE}))
     _use("Sweets/Peach")
     r = api.rename_css_pack("Sweets", "Fruit")
@@ -141,7 +141,7 @@ def test_move_theme_between_packs_and_ungrouped(api):
         api.move_css_theme("Peach", "Sweets")
 
 
-def test_delete_pack_clears_the_theme_in_use():
+def test_delete_pack_clears_the_theme_in_use(api):
     api.add_css_pack(_zip({"Peach.css": PEACH}))
     api.add_css_theme("Mint.css", "a{}")
     _use("Sweets/Peach")
