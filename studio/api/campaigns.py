@@ -1,8 +1,15 @@
 """Campaigns: opening and creating them, the demo, LegendKeeper import, export/restore and the before-session checklist."""
+import os
 from pathlib import Path
 
 from .. import backup, checklist, campaign, legendkeeper, notify, settings
 from ..util import Task, read_json
+
+
+def _drive_present(path):
+    """Is the drive or network share holding this path there? False for an empty path."""
+    anchor = Path(path or "").anchor
+    return bool(anchor) and os.path.isdir(anchor)
 
 
 class CampaignsApi:
@@ -15,11 +22,15 @@ class CampaignsApi:
         return {"name": c.name, "path": str(c.root), "stats": c.stats(), "info": c.info}
 
     def _forget_deleted(self):
-        """Drop recent campaigns whose folder was deleted. One whose parent folder is missing too is kept,
-        since that's more likely an unplugged or offline drive than a deleted campaign."""
+        """Drop recent campaigns whose folder was deleted, once per launch. One on a drive or network share
+        that isn't there right now is kept, since it comes back when the drive does."""
+        if getattr(self, "_recent_checked", False):
+            return
+        self._recent_checked = True
         recent = settings.get("recent_campaigns") or []
-        kept = [r for r in recent if campaign.is_campaign(r.get("path") or "")
-                or not Path(r.get("path") or "").parent.is_dir()]
+        # os.path, not Path: it says False for a folder you can't read instead of raising
+        kept = [r for r in recent if not _drive_present(r.get("path"))
+                or os.path.isfile(os.path.join(r["path"], "campaign.json"))]
         if len(kept) != len(recent):
             settings.save({"recent_campaigns": kept})
 

@@ -2,6 +2,7 @@
 Run with:  python -m pytest -q tests"""
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -426,14 +427,16 @@ def test_relationships_with_a_colon_in_the_title_and_no_duplicates(tmp_path):
 
 
 def test_deleted_campaigns_leave_the_recent_list(tmp_path, monkeypatch):
-    import shutil
     monkeypatch.setenv("LORE_STUDIO_HOME", str(tmp_path / "home"))
     from studio import api as api_mod, settings
+    from studio.api import campaigns
     a = api_mod.Api()
-    a.create_campaign(str(tmp_path / "Gone"), "John Doe's Game")
+    a.create_campaign(str(tmp_path / "Folder" / "Gone"), "John Doe's Game")
     a.create_campaign(str(tmp_path / "Kept"), "Jane Roe's Game")
-    offline = {"path": str(tmp_path / "Unplugged drive" / "Camp"), "name": "On a drive that's not plugged in"}
+    offline = {"path": str(tmp_path / "Drive" / "Camp"), "name": "On a drive that's not plugged in"}
     settings.save({"recent_campaigns": settings.get("recent_campaigns") + [offline]})
-    shutil.rmtree(tmp_path / "Gone")
+    shutil.rmtree(tmp_path / "Folder")   # deleted along with the folder it was in
+    real = campaigns._drive_present
+    monkeypatch.setattr(campaigns, "_drive_present", lambda p: "Drive" not in str(p) and real(p))
     recent = a.bootstrap()["settings"]["recent_campaigns"]
     assert [r["name"] for r in recent] == ["Jane Roe's Game", "On a drive that's not plugged in"]
