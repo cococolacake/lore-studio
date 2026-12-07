@@ -1,8 +1,15 @@
 """Campaigns: opening and creating them, the demo, LegendKeeper import, export/restore and the before-session checklist."""
+import os
 from pathlib import Path
 
 from .. import backup, checklist, campaign, legendkeeper, notify, settings
 from ..util import Task, read_json
+
+
+def _drive_present(path):
+    """Is the drive or network share holding this path there? False for an empty path."""
+    anchor = Path(path or "").anchor
+    return bool(anchor) and os.path.isdir(anchor)
 
 
 class CampaignsApi:
@@ -13,6 +20,19 @@ class CampaignsApi:
         if not c:
             return None
         return {"name": c.name, "path": str(c.root), "stats": c.stats(), "info": c.info}
+
+    def _forget_deleted(self):
+        """Drop recent campaigns whose folder was deleted, once per launch. One on a drive or network share
+        that isn't there right now is kept, since it comes back when the drive does."""
+        if getattr(self, "_recent_checked", False):
+            return
+        self._recent_checked = True
+        recent = settings.get("recent_campaigns") or []
+        # os.path, not Path: it says False for a folder you can't read instead of raising
+        kept = [r for r in recent if not _drive_present(r.get("path"))
+                or os.path.isfile(os.path.join(r["path"], "campaign.json"))]
+        if len(kept) != len(recent):
+            settings.save({"recent_campaigns": kept})
 
     def _remember(self, c):
         recent = [r for r in settings.get("recent_campaigns") or [] if r.get("path") != str(c.root)]

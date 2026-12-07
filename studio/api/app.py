@@ -22,6 +22,7 @@ class AppApi:
     # ---- app / settings --------------------------------------------------------------------------
 
     def bootstrap(self):
+        self._forget_deleted()
         return {
             "version": __version__,
             "platform": "windows" if os.name == "nt" else ("mac" if sys.platform == "darwin" else "linux"),
