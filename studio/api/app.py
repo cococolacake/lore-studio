@@ -80,6 +80,36 @@ class AppApi:
             settings.save({"theme": {**theme, "css": ""}})
         return items
 
+    def _follow_css(self, renamed):
+        """Keep the in-use theme after its pack or file moved. renamed(id) gives the new id, or None."""
+        theme = settings.load()["theme"]
+        new = renamed(csstheme.clean_id(theme["css"])) if theme.get("css") else None
+        if new is not None:
+            settings.save({"theme": {**theme, "css": new}})
+
+    def rename_css_pack(self, pack, new_name):
+        old = csstheme.clean_name(pack)
+        new = csstheme.rename_pack(pack, new_name)
+        self._follow_css(lambda cur: f"{new}/{cur.split('/', 1)[1]}" if cur.startswith(f"{old}/") else None)
+        return {"pack": new, "themes": csstheme.list_themes()}
+
+    def move_css_theme(self, theme_id, pack=""):
+        old = csstheme.clean_id(theme_id)
+        new = csstheme.move(theme_id, pack)
+        self._follow_css(lambda cur: new if cur == old else None)
+        return {"id": new, "themes": csstheme.list_themes()}
+
+    def delete_css_pack(self, pack):
+        gone = csstheme.clean_name(pack)
+        items = csstheme.delete_pack(pack)
+        self._follow_css(lambda cur: "" if cur.startswith(f"{gone}/") else None)
+        return items
+
+    def export_css_pack(self, pack):
+        """Save the pack as a .zip in Downloads (or the home folder). Returns its path."""
+        downloads = Path.home() / "Downloads"
+        return str(csstheme.export_pack(pack, downloads if downloads.is_dir() else Path.home()))
+
     # ---- updating Lore Studio itself -------------------------------------------------------------
 
     def _busy(self):
