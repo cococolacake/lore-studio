@@ -107,22 +107,22 @@ def test_deleting_a_packs_last_theme_removes_the_pack(api):
     assert not (paths.sub("css-themes") / "Sweets").exists()
 
 
-def _in_use(api):
+def _in_use():
     from studio import settings
     return settings.load()["theme"].get("css")
 
 
-def _use(api, theme_id):
+def _use(theme_id):
     from studio import settings
     settings.save({"theme": {**settings.load()["theme"], "css": theme_id}})
 
 
-def test_rename_pack_follows_the_theme_in_use(api):
+def test_rename_pack_follows_the_theme_in_use():
     api.add_css_pack(_zip({"pack.json": json.dumps({"name": "Sweets"}), "Peach.css": PEACH, "Blueberry.css": BLUE}))
-    _use(api, "Sweets/Peach")
+    _use("Sweets/Peach")
     r = api.rename_css_pack("Sweets", "Fruit")
     assert r["pack"] == "Fruit" and [p["pack"] for p in r["themes"]] == ["Fruit"]
-    assert _in_use(api) == "Fruit/Peach" and api.css_theme("Fruit/Peach") == PEACH
+    assert _in_use() == "Fruit/Peach" and api.css_theme("Fruit/Peach") == PEACH
     api.add_css_theme("Mint.css", "a{}", "Other")
     with pytest.raises(RuntimeError, match="already a pack"):
         api.rename_css_pack("Fruit", "Other")
@@ -130,23 +130,25 @@ def test_rename_pack_follows_the_theme_in_use(api):
 
 def test_move_theme_between_packs_and_ungrouped(api):
     api.add_css_pack(_zip({"Peach.css": PEACH, "Blueberry.css": BLUE}))
-    _use(api, "Sweets/Peach")
+    _use("Sweets/Peach")
     r = api.move_css_theme("Sweets/Peach", "Fruit")
-    assert r["id"] == "Fruit/Peach" and _in_use(api) == "Fruit/Peach"
+    assert r["id"] == "Fruit/Peach" and _in_use() == "Fruit/Peach"
     r = api.move_css_theme("Fruit/Peach", "")
-    assert r["id"] == "Peach" and _in_use(api) == "Peach"
+    assert r["id"] == "Peach" and _in_use() == "Peach"
     assert [p["pack"] for p in r["themes"]] == ["Sweets", ""]   # the emptied Fruit pack is gone
     api.add_css_theme("Peach.css", "other", "Sweets")
     with pytest.raises(RuntimeError, match="already has a theme"):
         api.move_css_theme("Peach", "Sweets")
 
 
-def test_delete_pack_clears_the_theme_in_use(api):
+def test_delete_pack_clears_the_theme_in_use():
     api.add_css_pack(_zip({"Peach.css": PEACH}))
     api.add_css_theme("Mint.css", "a{}")
-    _use(api, "Sweets/Peach")
+    _use("Sweets/Peach")
+    with pytest.raises(RuntimeError, match="no pack"):
+        api.delete_css_pack("..")   # a path, not a pack name
     items = api.delete_css_pack("Sweets")
-    assert [p["pack"] for p in items] == [""] and _in_use(api) == ""
+    assert [p["pack"] for p in items] == [""] and _in_use() == ""
 
 
 def test_export_then_import_gives_back_the_same_pack(api, tmp_path):

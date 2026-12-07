@@ -198,7 +198,7 @@ def delete(theme_id):
 
 def _pack_dir(pack) -> Path:
     folder = _dir() / clean_name(pack)
-    if not (pack or "").strip() or not folder.is_dir():
+    if clean_name(pack) != pack or not folder.is_dir():   # only a real pack's own name, never a path
         raise RuntimeError(f"There's no pack called {pack}.")
     return folder
 
@@ -216,8 +216,7 @@ def rename_pack(pack, new_name):
     if new == folder.name:
         return new
     target = _dir() / new
-    # a case-only rename on Windows is the same folder, so that's fine
-    if target.exists() and target.resolve() != folder.resolve():
+    if target.exists() and not target.samefile(folder):   # samefile: a case-only rename on Windows or a Mac
         raise RuntimeError(f"There's already a pack called {new}.")
     folder.rename(target)
     _set_manifest_name(target, new)
