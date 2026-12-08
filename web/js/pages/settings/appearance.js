@@ -1,4 +1,4 @@
-// Settings → Appearance (the theme engine) and Reading.
+// Settings → Appearance (the theme engine, zoom, sidebar) and Reading.
 import { api } from "../../api.js";
 import { h, btn, card, toast, toastError, promptBox, clear } from "../../dom.js";
 import { icon } from "../../icons.js";
@@ -6,6 +6,7 @@ import { seg, switchEl } from "../../components.js";
 import { applyTheme } from "../../theme.js";
 import { zoomSupported, zoomLabel, stepZoom, setZoom, onZoom } from "../../zoom.js";
 import { cssThemes } from "../../csstheme.js";
+import { sidebarCard } from "./sidebar.js";
 
 // ---------------------------------------------------------------------------
 export function appearance(ctx, root) {
@@ -34,6 +35,8 @@ export function appearance(ctx, root) {
   const swapped = (e) => { clearTimeout(saveTimer); theme.css = e.detail; draw(); };
   window.addEventListener("themeswap", swapped);
   ctx.onLeave(() => window.removeEventListener("themeswap", swapped));
+  // made once: a redraw would drop a drag in progress
+  const sidebar = sidebarCard(ctx);
   const lightOnlyCss = () => (ctx.boot.css_themes || []).flatMap((p) => p.themes).find((t) => t.id === theme.css && t.light_only);
 
   // Glass theme previews: the family's background, a panel and its button colour.
@@ -97,7 +100,7 @@ export function appearance(ctx, root) {
     offZoom = onZoom((z) => { zoomTxt.textContent = zoomLabel(z); });
 
     css.refresh();
-    clear(body, gallery, cssCard, colours, effects, text, zoom,
+    clear(body, gallery, cssCard, colours, effects, text, zoom, sidebar,
       h("div.notice", icon("info"), h("div", "Your own CSS goes in ", h("span.mono", "web/css/custom.css"), ". It loads last, after CSS themes.")));
   }
   draw();
