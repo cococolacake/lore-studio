@@ -8,7 +8,7 @@ import { applySavedZoom } from "./zoom.js";
 import { updateNow } from "./selfupdate.js";
 import { quickSearch, installQuickSearch } from "./quicksearch.js";
 import { themeMenu, installThemeKeys } from "./themeswap.js";
-import { railLayout } from "./sidebar.js";
+import { railGroups } from "./sidebar.js";
 
 import home from "./pages/home.js";
 import sessions from "./pages/sessions.js";
@@ -178,10 +178,10 @@ function renderRail() {
   const base = ctx.boot?.settings?.theme?.base || "light";
   const sidebar = ctx.boot?.settings?.sidebar || {};
   const shown = (id) => !sidebar.hidden?.includes(id);
-  const nav = ctx.boot?.campaign ? railLayout(sidebar).map(([, name, ids]) => {
-    const pages = ids.filter((id) => shown(id) && !(id === "chat" && aiOff())).map((id) => PAGES.find((p) => p.id === id));
-    return pages.length ? [h("div.rail-div"), h("div.rail-group", { role: "group", "aria-label": name }, h("span.rail-glbl", name), pages.map(item))] : null;
-  }) : null;
+  const nav = ctx.boot?.campaign ? railGroups(sidebar, aiOff()).map(([name, ids]) => [
+    h("div.rail-div"),
+    h("div.rail-group", { role: "group", "aria-label": name }, h("span.rail-glbl", name), ids.map((id) => item(PAGES.find((p) => p.id === id)))),
+  ]) : null;
   clear($rail,
     h("div.logo", { title: "Lore Studio" }, logo()),
     h("div.nav", nav),

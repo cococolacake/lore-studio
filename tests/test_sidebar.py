@@ -15,10 +15,14 @@ DEFAULT = [["play", "Play", ["home", "live", "sessions", "party"]],
            ["tools", "Tools", ["monsters", "boards", "threads", "clocks", "handouts", "graph", "chat"]]]
 
 
-def layout(saved):
-    res = subprocess.run(["node", str(ROOT / "tests" / "sidebar.mjs")], input=json.dumps(saved),
+def run(saved, ai_off=False):
+    res = subprocess.run(["node", str(ROOT / "tests" / "sidebar.mjs")], input=json.dumps({"saved": saved, "aiOff": ai_off}),
                          capture_output=True, text=True, encoding="utf-8", check=True)
     return json.loads(res.stdout)
+
+
+def layout(saved):
+    return run(saved)["layout"]
 
 
 def test_saved_sidebar_round_trips(tmp_path, monkeypatch):
@@ -55,3 +59,16 @@ def test_moved_pages_keep_their_spot_and_new_ones_come_back():
 def test_a_page_listed_twice_stays_in_its_first_group():
     got = dict((g, ids) for g, _, ids in layout({"groups": {"play": ["home", "maps"], "world": ["maps"]}}))
     assert got["play"] == ["home", "live", "sessions", "party", "maps"] and "maps" not in got["world"]
+
+
+@needs_node
+def test_rail_skips_hidden_pages_and_emptied_groups():
+    rail = run({"hidden": ["lore", "maps", "calendar", "timeline", "graph", "home"]})["rail"]
+    assert rail == [["Play", ["live", "sessions", "party"]],
+                    ["Tools", ["monsters", "boards", "threads", "clocks", "handouts", "chat"]]]
+
+
+@needs_node
+def test_rail_leaves_out_chat_while_ai_is_off():
+    assert "chat" not in run({}, ai_off=True)["rail"][-1][1]
+    assert "chat" in run({}, ai_off=False)["rail"][-1][1]

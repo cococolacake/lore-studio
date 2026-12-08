@@ -11,7 +11,9 @@ export function sidebarCard(ctx) {
   let sortables = [];
   const lists = h("div.railcfg-groups");
   const buttons = h("div.railcfg-buttons");
-  const save = () => ctx.saveSettings({ sidebar }).catch(toastError);
+  let saveTimer = null;
+  // held Alt+arrows fire saves faster than they finish, and they could land out of order
+  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => ctx.saveSettings({ sidebar }).catch(toastError), 250); };
   const show = (id, on) => {
     const hidden = new Set(sidebar.hidden || []);
     if (on) hidden.delete(id); else hidden.add(id);
@@ -27,23 +29,23 @@ export function sidebarCard(ctx) {
     const sib = up ? row.previousElementSibling : row.nextElementSibling;
     const all = [...lists.querySelectorAll(".railcfg-list")];
     const next = all[all.indexOf(row.parentElement) + (up ? -1 : 1)];
-    if (!sib && !next) return;
+    if (!sib && !next) return false;
     const focused = document.activeElement;
     if (sib) sib[up ? "before" : "after"](row);
     else next[up ? "append" : "prepend"](row);
     focused.focus();
     sync();
+    return true;
   };
 
   const row = (p) => {
     const off = p.id === "chat" && aiOff();
     return h("div.railcfg-row", { "data-page": p.id, class: off ? "off" : "",
       onkeydown: (e) => {
-        if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-        e.preventDefault();
-        move(e.currentTarget, e.key === "ArrowUp");
+        if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && move(e.currentTarget, e.key === "ArrowUp")) e.preventDefault();
       } },
-      h("button.railcfg-grip", { type: "button", title: "Drag to move. Alt+Up and Alt+Down move it too.", "aria-label": `Move ${p.label}` }, icon("move")),
+      h("button.railcfg-grip", { type: "button", title: "Drag to move. Alt+Up and Alt+Down move it too.", "aria-label": `Move ${p.label}`,
+        "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown" }, icon("move")),
       checkEl(!sidebar.hidden?.includes(p.id), (on) => show(p.id, on), h("span.railcfg-name", icon(p.icon), p.label)),
       off ? h("span.small.faint", "AI is off") : null);
   };

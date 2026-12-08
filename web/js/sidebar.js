@@ -28,3 +28,10 @@ export function railLayout(saved = {}) {
   }));
   return out;
 }
+
+/** What the rail shows: [[label, [page ids]]], without hidden pages, without Chat while AI is off, and without emptied groups. */
+export function railGroups(saved = {}, aiOff = false) {
+  return railLayout(saved)
+    .map(([, label, ids]) => [label, ids.filter((id) => !saved.hidden?.includes(id) && !(id === "chat" && aiOff))])
+    .filter(([, ids]) => ids.length);
+}
