@@ -183,14 +183,82 @@ def read(theme_id):
     return f.read_text(encoding="utf-8", errors="replace") if theme_id and f.is_file() else ""
 
 
+def _drop_if_empty(folder: Path):
+    if folder != _dir() and not any(folder.glob("*.css")):   # the pack's last theme went
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def delete(theme_id):
     f = _file(theme_id)
     if f.is_file():
         f.unlink()
-    folder = f.parent
-    if folder != _dir() and not any(folder.glob("*.css")):   # the pack's last theme went
-        shutil.rmtree(folder, ignore_errors=True)
+    _drop_if_empty(f.parent)
     return list_themes()
+
+
+def _pack_dir(pack) -> Path:
+    folder = _dir() / clean_name(pack)
+    if clean_name(pack) != pack or not folder.is_dir():   # only a real pack's own name, never a path
+        raise RuntimeError(f"There's no pack called {pack}.")
+    return folder
+
+
+def _set_manifest_name(folder: Path, name):
+    info = _manifest(folder)
+    if info or (folder / MANIFEST).exists():
+        info["name"] = name
+        (folder / MANIFEST).write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def rename_pack(pack, new_name):
+    """Returns the new pack name. A pack.json keeps up, so exporting and importing again keeps the name."""
+    folder, new = _pack_dir(pack), clean_name(new_name)
+    if new == folder.name:
+        return new
+    target = _dir() / new
+    if target.exists() and not target.samefile(folder):   # samefile: a case-only rename on Windows or a Mac
+        raise RuntimeError(f"There's already a pack called {new}.")
+    folder.rename(target)
+    _set_manifest_name(target, new)
+    return new
+
+
+def move(theme_id, pack=""):
+    """Move a theme into another pack ("" = ungrouped). Returns its new id."""
+    src = _file(theme_id)
+    if not src.is_file():
+        raise RuntimeError(f"There's no theme called {theme_id}.")
+    new_id = clean_id(f"{clean_name(pack)}/{src.stem}" if (pack or "").strip() else src.stem)
+    dest = _file(new_id)
+    if dest == src:
+        return new_id
+    if dest.exists():
+        raise RuntimeError(f"{clean_name(pack) if pack else 'Ungrouped'} already has a theme called {src.stem}.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    src.rename(dest)
+    _drop_if_empty(src.parent)
+    return new_id
+
+
+def delete_pack(pack):
+    shutil.rmtree(_pack_dir(pack))
+    return list_themes()
+
+
+def export_pack(pack, dest_dir):
+    """Write the pack as a .zip into dest_dir (themes and a pack.json), named after it. Returns its path."""
+    folder = _pack_dir(pack)
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    out, n = dest_dir / f"{folder.name}.zip", 2
+    while out.exists():
+        out, n = dest_dir / f"{folder.name} ({n}).zip", n + 1
+    info = {**_manifest(folder), "name": folder.name}
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(folder.glob("*.css")):
+            z.write(f, f.name)
+        z.writestr(MANIFEST, json.dumps(info, indent=2, ensure_ascii=False))
+    return out
 
 
 def backup_files():

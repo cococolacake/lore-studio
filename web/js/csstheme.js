@@ -2,10 +2,11 @@
 // zone to pick one) and they're installed into the data folder and switched on. The theme engine loads
 // the one in use in theme.js. A pack is a folder of themes; a theme's id is "Pack/Theme" or just "Theme".
 import { api } from "./api.js";
-import { h, btn, toast, toastError, clear, modal } from "./dom.js";
+import { h, btn, toast, toastError, clear, modal, confirmBox, promptBox } from "./dom.js";
 import { icon } from "./icons.js";
 import { forgetCssTheme } from "./theme.js";
 
+const NEW_PACK = "\u0000new";   // the "New pack…" choice; no real pack name can hold a NUL
 const isCss = (f) => /\.css$/i.test(f.name) || f.type === "text/css";
 const isZip = (f) => /\.zip$/i.test(f.name);
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -126,6 +127,61 @@ export function cssThemes(ctx, { getCurrent, use }) {
     refresh();
   }
 
+  // After a rename, move or delete: the new list, forget cached CSS under the old ids, follow the theme in use.
+  function changed(themes, oldIds, follow) {
+    list = ctx.boot.css_themes = themes;
+    oldIds.forEach(forgetCssTheme);
+    const cur = getCurrent();
+    if (cur && oldIds.includes(cur)) use(follow(cur));
+    refresh();
+  }
+
+  async function renamePack(p) {
+    const name = await promptBox(`Rename ${p.pack}`, "Pack name", p.pack);
+    if (!name || name === p.pack) return;
+    try {
+      const r = await api.rename_css_pack(p.pack, name);
+      opened.set(r.pack, opened.get(p.pack) ?? true);
+      changed(r.themes, p.themes.map((t) => t.id), (cur) => `${r.pack}/${label(cur)}`);
+    } catch (e) { toastError(e); }
+  }
+
+  async function deletePack(p) {
+    const n = p.themes.length;
+    if (!await confirmBox(`Delete ${p.pack}?`, `Its ${n} ${n === 1 ? "theme goes" : "themes go"} too.`, "Delete pack", true)) return;
+    try { changed(await api.delete_css_pack(p.pack), p.themes.map((t) => t.id), () => ""); } catch (e) { toastError(e); }
+  }
+
+  async function exportPack(p) {
+    try {
+      const path = await api.export_css_pack(p.pack);
+      toast(`Exported ${p.pack}`, path, "good", "download", 8000);
+      api.open_folder(path).catch(toastError);
+    } catch (e) { toastError(e); }
+  }
+
+  async function moveTheme(t) {
+    const here = t.id.includes("/") ? t.id.split("/")[0] : "";
+    const packs = list.map((p) => p.pack).filter((p) => p && p !== here);
+    const sel = h("select.select",
+      packs.map((p) => h("option", { value: p }, p)),
+      here ? h("option", { value: "" }, "Ungrouped") : null,
+      h("option", { value: NEW_PACK }, "New pack…"));
+    const inp = h("input.input", { placeholder: "Pack name" });
+    const newField = h("div.field", { class: sel.value === NEW_PACK ? "" : "hidden" }, h("label", "New pack name"), inp);
+    sel.onchange = () => newField.classList.toggle("hidden", sel.value !== NEW_PACK);
+    const ok = await modal(`Move ${t.name}`, h("div.stack.sm", h("div.field", h("label", "To"), sel), newField),
+      [{ label: "Cancel", kind: "ghost", value: false }, { label: "Move", kind: "primary", value: true }]);
+    if (!ok) return;
+    const to = sel.value === NEW_PACK ? inp.value.trim() : sel.value;
+    if (sel.value === NEW_PACK && !to) return;
+    try {
+      const r = await api.move_css_theme(t.id, to);
+      if (to) opened.set(r.id.split("/")[0], true);
+      changed(r.themes, [t.id], () => r.id);
+    } catch (e) { toastError(e); }
+  }
+
   async function remove(id) {
     try {
       list = ctx.boot.css_themes = await api.delete_css_theme(id);
@@ -143,6 +199,7 @@ export function cssThemes(ctx, { getCurrent, use }) {
       t.id === cur
         ? [h("span.chip.accent", h("span.dot"), "In use"), btn("Turn off", { kind: "ghost", size: "sm", onclick: () => { use(""); refresh(); } })]
         : btn("Use", { size: "sm", icon: "check", onclick: () => { use(t.id); refresh(); } }),
+      btn("", { kind: "ghost", size: "sm", icon: "move", title: `Move ${t.name} to another pack`, onclick: () => moveTheme(t) }),
       btn("", { kind: "ghost", size: "sm", icon: "trash", title: `Delete ${t.name}`, onclick: () => remove(t.id) }));
   }
 
@@ -155,7 +212,12 @@ export function cssThemes(ctx, { getCurrent, use }) {
       h("span.small.faint", `${p.themes.length} ${p.themes.length === 1 ? "theme" : "themes"}`),
       h("span.css-sw-row", p.themes.filter((t) => t.swatch?.length).slice(0, 12).map(swatch)),
       holdsCurrent ? h("span.chip.accent", h("span.dot"), "In use") : null),
-    h("div.css-pack-rows", p.themes.map((t) => row(t, cur))));
+    h("div.css-pack-rows",
+      p.pack ? h("div.row.css-pack-actions",
+        btn("Rename", { kind: "ghost", size: "sm", icon: "rename", onclick: () => renamePack(p) }),
+        btn("Export .zip", { kind: "ghost", size: "sm", icon: "download", onclick: () => exportPack(p) }),
+        btn("Delete pack", { kind: "ghost", size: "sm", icon: "trash", onclick: () => deletePack(p) })) : null,
+      p.themes.map((t) => row(t, cur))));
   }
 
   function refresh() {
