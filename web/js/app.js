@@ -8,6 +8,7 @@ import { applySavedZoom } from "./zoom.js";
 import { updateNow } from "./selfupdate.js";
 import { quickSearch, installQuickSearch } from "./quicksearch.js";
 import { themeMenu, installThemeKeys } from "./themeswap.js";
+import { railGroups } from "./sidebar.js";
 
 import home from "./pages/home.js";
 import sessions from "./pages/sessions.js";
@@ -40,6 +41,7 @@ const ctx = {
   boot: null,          // settings, campaign info...
   state: null,         // background jobs (polled)
   page: null,
+  pages: PAGES,        // for Settings > Appearance > Sidebar
   params: {},
   links: null,         // [[name, page id]] for auto-linking, cached per campaign
   _stateFns: [],
@@ -150,6 +152,7 @@ const ctx = {
     const s = await api.save_settings(patch);
     ctx.boot.settings = s;
     if (patch.theme) { applyTheme(s.theme); syncTitlebar(); }
+    if (patch.sidebar) renderRail();
     return s;
   },
 };
@@ -166,38 +169,35 @@ function syncTitlebar() {
   api.set_titlebar(bg, text, document.documentElement.dataset.base === "dark").catch(() => { /* not Windows */ });
 }
 
-// The rail: Play, World and Tools, each a labelled group. On short windows the list scrolls.
-const GROUPS = [
-  ["Play", [home, live, sessions, party]],
-  ["World", [lore, maps, calendar, timeline]],
-  ["Tools", [monsters, boards, threads, clocks, handouts, graph, chat]],
-];
+// The rail: Play, World and Tools, each a labelled group, laid out as Settings > Appearance > Sidebar says. On short windows the list scrolls.
 
 let railEdges = null;   // set by renderRail: refreshes the rail's faded edges
 function renderRail() {
   const item = (p) => h("button.rail-btn", { onclick: () => ctx.go(p.id), class: ctx.page?.id === p.id ? "active" : "", "aria-label": p.label },
     icon(p.icon), h("span.lbl", p.label), h("span.tip", p.label));
   const base = ctx.boot?.settings?.theme?.base || "light";
-  const nav = ctx.boot?.campaign ? GROUPS.map(([name, pages]) => [
+  const sidebar = ctx.boot?.settings?.sidebar || {};
+  const shown = (id) => !sidebar.hidden?.includes(id);
+  const nav = ctx.boot?.campaign ? railGroups(sidebar, aiOff()).map(([name, ids]) => [
     h("div.rail-div"),
-    h("div.rail-group", { role: "group", "aria-label": name }, h("span.rail-glbl", name), pages.filter((p) => !(p === chat && aiOff())).map(item)),
+    h("div.rail-group", { role: "group", "aria-label": name }, h("span.rail-glbl", name), ids.map((id) => item(PAGES.find((p) => p.id === id)))),
   ]) : null;
   clear($rail,
     h("div.logo", { title: "Lore Studio" }, logo()),
     h("div.nav", nav),
     h("div.bottom",
       h("div.rail-div"),
-      ctx.boot?.campaign ? h("button.rail-btn", { onclick: () => quickSearch(ctx, PAGES), "aria-label": "Search everything" }, icon("search"), h("span.lbl", "Search"),
+      ctx.boot?.campaign && shown("search") ? h("button.rail-btn", { onclick: () => quickSearch(ctx, PAGES), "aria-label": "Search everything" }, icon("search"), h("span.lbl", "Search"),
         h("span.tip", `Search everything (${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl+"}K)`)) : null,
       ctx.update?.newer ? h("button.rail-btn.update-btn", { onclick: showUpdate, "aria-label": `Update to ${ctx.update.latest.tag}` },
         icon("download"), h("span.badge-dot"), h("span.lbl", "Update"), h("span.tip", `Update available: ${ctx.update.latest.tag}`)) : null,
       ctx.state?.tasks?.length ? h("button.rail-btn", { title: ctx.state.tasks[0].title, "aria-label": ctx.state.tasks[0].title }, icon("refresh", "spin"), h("span.badge-dot"), h("span.lbl", "Working"), h("span.tip", ctx.state.tasks[0].title)) : null,
-      ctx.boot?.campaign ? h("button.rail-btn", { onclick: () => ctx.refresh(), "aria-label": "Refresh" }, icon("refresh"), fileDot ? h("span.badge-dot") : null, h("span.lbl", "Refresh"),
+      ctx.boot?.campaign && shown("refresh") ? h("button.rail-btn", { onclick: () => ctx.refresh(), "aria-label": "Refresh" }, icon("refresh"), fileDot ? h("span.badge-dot") : null, h("span.lbl", "Refresh"),
         h("span.tip", fileDot ? "Files changed outside Lore Studio: refresh" : "Refresh from the files on disk")) : null,
-      ctx.boot?.css_themes?.length ? h("button.rail-btn", { onclick: (e) => themeMenu(ctx, e.currentTarget), "aria-label": "CSS themes", "aria-haspopup": "menu" },
+      ctx.boot?.css_themes?.length && shown("themes") ? h("button.rail-btn", { onclick: (e) => themeMenu(ctx, e.currentTarget), "aria-label": "CSS themes", "aria-haspopup": "menu" },
         icon("palette"), h("span.lbl", "Themes"), h("span.tip", `CSS themes (${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl+"}. for the next one)`)) : null,
       // a theme with only one look has nothing to switch to, so the button goes
-      cssIsLightOnly() ? null : h("button.rail-btn", {
+      cssIsLightOnly() || !shown("mode") ? null : h("button.rail-btn", {
           "aria-label": base === "dark" ? "Light mode" : "Dark mode",
           onclick: async () => {
             const t = { ...ctx.boot.settings.theme, base: base === "dark" ? "light" : "dark" };

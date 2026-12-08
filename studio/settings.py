@@ -42,6 +42,7 @@ DEFAULTS = {
     "auto_link": True,             # link mentions of page names while reading
     "theme": DEFAULT_THEME,
     "ui_zoom": 1.0,                # zoom for the whole app window (Settings > Appearance), 1.0 = 100%
+    "sidebar": {},                 # {"groups": {group id: [page ids]}, "hidden": [ids]}; {} = the built-in layout
     "onboarded": False,
     # Claude
     "watch_files": True,                # notice campaign .md files changed by other apps and offer to refresh

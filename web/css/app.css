@@ -1155,6 +1155,20 @@ textarea.input.plan-editor { min-height: 0; height: calc(100vh - 330px); font-si
 .zoom-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s1) 0; }
 .zoom-ctl { display: flex; align-items: center; gap: var(--s2); }
 .zoom-ctl .zoom-val { min-width: 52px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Settings > Appearance > Sidebar */
+.railcfg-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s4); }
+.railcfg-glbl { font-size: 12px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: var(--s2); }
+/* an emptied group still takes a drop */
+.railcfg-list { display: flex; flex-direction: column; gap: var(--s1); min-height: 40px; padding: var(--s1); border-radius: var(--r-sm); background: var(--surface-2); }
+.railcfg-row { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2) var(--s1) var(--s1); border-radius: var(--r-sm); background: var(--surface); }
+.railcfg-row.off .railcfg-name { color: var(--text-3); }
+.railcfg-grip { width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); border-radius: var(--r-sm); cursor: grab; flex: none; }
+.railcfg-grip svg { width: 16px; height: 16px; }
+.railcfg-grip:hover { background: var(--surface-3); color: var(--text); }
+.railcfg-name { display: inline-flex; align-items: center; gap: var(--s2); }
+.railcfg-name svg { width: 16px; height: 16px; color: var(--text-2); }
+.railcfg-sub { margin: var(--s4) 0 var(--s2); }
+.railcfg-buttons { display: flex; flex-wrap: wrap; gap: var(--s4); }
 .color-in { width: 22px; height: 22px; border: 0; padding: 0; background: none; border-radius: 50%; corner-shape: round; cursor: pointer; }
 .map-stage.editing .pin.zoom-hidden { opacity: .35; pointer-events: auto; }
 
