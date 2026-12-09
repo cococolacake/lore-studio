@@ -24,6 +24,7 @@ WORDNUM = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5
 ABILS = ["str", "dex", "con", "int", "wis", "cha"]
 ABIL_WORD = {"strength": "str", "dexterity": "dex", "constitution": "con", "intelligence": "int", "wisdom": "wis", "charisma": "cha"}
 
+_NUM = r"\d+|" + "|".join(WORDNUM)
 _DICE = re.compile(r"(\d*)d(\d+)")
 _DMG_CLAUSE = re.compile(r"\d+\s*\(\s*([0-9d+\-−\s]+)\)\s*([a-z]+)?\s*damage", re.I)
 _HIT = re.compile(r"([+\-−])\s*(\d+)\s+to hit", re.I)
@@ -141,7 +142,8 @@ def _multiattack(desc, actions):
         if not n:
             continue
         stem = re.escape(n.rstrip("s"))
-        m = re.search(rf"\b(\d+|a|an|one|two|three|four|five|six|seven|eight)\s+(?:\w+\s+){{0,3}}?{stem}s?\b", d)
+        # the words between a count and its attack can't hold another count: "one Sting and two Pincer attacks" is two Pincers
+        m = re.search(rf"\b({_NUM})\s+(?:(?!(?:{_NUM})\b)\w+\s+){{0,3}}?{stem}s?\b", d)
         if m:
             plan.append((WORDNUM.get(m.group(1), int(m.group(1)) if m.group(1).isdigit() else 1), a))
             d = d[:m.start()] + d[m.end():]

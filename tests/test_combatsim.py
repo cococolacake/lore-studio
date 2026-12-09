@@ -42,6 +42,14 @@ def test_multiattack_reads_counts_and_ignores_replacements():
     assert "The Offer (1/Day)" in b["skipped"]
 
 
+def test_multiattack_keeps_each_count_with_its_own_attack():
+    m = M.clean({"name": "Stinger", "actions": [
+        {"name": "Multiattack", "desc": "In its true form, one Sting and two Pincer attacks. As a beast, two Pincer attacks."},
+        {"name": "Pincer", "desc": "Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage."},
+        {"name": "Sting", "desc": "Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) piercing damage."}]})
+    assert sorted((n, a["name"]) for n, a in S.build_monster(m, "Stinger")["plan"]) == [(1, "Sting"), (2, "Pincer")]
+
+
 def test_character_from_sheet_and_estimate_without_one():
     c = S.build_character(pc("Namid", 9, attacks_per_action=2, saves={"dex": 6},
                              attacks=[{"name": "Longsword", "kind": "attack", "to_hit": 8, "weapon": True,
