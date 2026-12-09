@@ -242,3 +242,11 @@ def test_read_traits_leave_the_left_out_list():
 def test_flat_damage_without_dice_is_read():
     a = S.read_action({"name": "Claw", "desc": "Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 1 bludgeoning damage."})
     assert a["kind"] == "attack" and [(d.average(), t) for d, t in a["damage"]] == [(1, "bludgeoning")]
+
+
+def test_alternative_and_ongoing_damage_is_not_added_to_the_hit():
+    spear = next(a for a in S.build_monster(srd("Gladiator"), "G")["actions"] if a["name"] == "Spear")
+    assert [d.average() for d, _ in spear["damage"]] == [11]
+    bite = S.read_action({"name": "Bite", "desc": "Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) piercing damage, and the "
+                                                  "target takes 7 (2d6) acid damage at the start of each of its turns."})
+    assert [d.average() for d, _ in bite["damage"]] == [10]

@@ -179,7 +179,7 @@ def test_foundry_actions_become_real_activities():
     assert save["damage"] == {"onSave": "half", "parts": [{"number": 8, "denomination": 6, "bonus": "", "types": ["poison"]}]}
     assert hit["otherActivityId"] == save["_id"]  # Midi-QOL rolls the save after a hit
     needle, (hit, save) = _acts(actor, "Needle")
-    assert hit["attack"]["type"]["value"] == "ranged" and hit["range"] == {"value": "30", "long": "120", "units": "ft"}
+    assert hit["attack"]["type"]["value"] == "ranged" and hit["range"] == {"value": "30", "units": "ft"}
     assert hit["damage"]["parts"] == [{"custom": {"enabled": True, "formula": "1"}, "types": ["piercing"]}]
     assert save["damage"]["onSave"] == "half" and save["damage"]["parts"][0]["number"] == 6 and save["save"]["dc"]["formula"] == "14"
     assert [e["statuses"] for e in needle["effects"]] == [["poisoned"]] and save["effects"] == [{"_id": needle["effects"][0]["_id"]}]
@@ -215,6 +215,36 @@ def test_every_srd_monster_converts_to_known_activities():
     assert trip["damage"]["parts"] == [] and [e["name"] for e in wolf["effects"]] == ["Prone"]
 
 
+def _srd_feature(index, name):
+    return _acts(M.to_foundry(M.srd_get(index)), name)
+
+
+def test_foundry_activities_on_awkward_srd_wording():
+    # "or 13 (2d8 + 4) piercing damage if used with two hands" is an alternative, not more damage
+    _, (spear,) = _srd_feature("gladiator", "Spear")
+    assert spear["damage"]["parts"] == [{"number": 2, "denomination": 6, "bonus": "4", "types": ["piercing"]}]
+    # paralysis that only happens at 0 hit points is not what a failed save gives
+    spider, (_, venom) = _srd_feature("giant-spider", "Bite")
+    assert not spider["effects"] and venom["damage"]["parts"][0]["types"] == ["poison"]
+    # the monster's own save to keep its meal down is not a save for the target, and damage each turn is not part of the hit
+    _, (swallow,) = _srd_feature("behir", "Swallow")
+    assert swallow["type"] == "utility"
+    _, (bite,) = _srd_feature("kraken", "Bite")
+    assert bite["type"] == "attack" and len(bite["damage"]["parts"]) == 1
+    # "each creature within 10 ft. of the dragon must succeed" is still the targets' save
+    wing, (gust,) = _srd_feature("adult-red-dragon", "Wing Attack (Costs 2 Actions)")
+    assert gust["type"] == "save" and gust["activation"]["value"] == 2 and [e["name"] for e in wing["effects"]] == ["Prone"]
+    # a legendary action gets the first action it names
+    _, (chomp,) = _srd_feature("tarrasque", "Chomp (Costs 2 Actions)")
+    assert chomp["type"] == "attack" and chomp["damage"]["parts"][0]["denomination"] == 12
+    # saves and attacks with no damage are still saves and attacks
+    assert _srd_feature("stone-golem", "Slow")[1][0]["type"] == "save"
+    assert _srd_feature("ettercap", "Web")[1][0]["type"] == "attack"
+    assert _srd_feature("ankheg", "Acid Spray")[1][0]["target"]["template"]["type"] == "line"
+    charm, _ = _srd_feature("aboleth", "Enslave")
+    assert [e["name"] for e in charm["effects"]] == ["Charmed"]
+
+
 def test_feature_print_changes_only_with_the_feature():
     def prints(m):
         return {i["name"]: i["flags"]["lore-studio-bridge"]["print"] for i in M.to_foundry(m)["items"]}
@@ -225,3 +255,9 @@ def test_feature_print_changes_only_with_the_feature():
     after = prints(g)
     changed = g["actions"][0]["name"]
     assert after[changed] != before[changed] and {k: v for k, v in after.items() if k != changed} == {k: v for k, v in before.items() if k != changed}
+    # a legendary action that names an attack follows that attack's text
+    d = M.srd_get("adult-red-dragon")
+    before = prints(d)
+    tail = next(a for a in d["actions"] if a["name"] == "Tail")
+    tail["desc"] = tail["desc"].replace("to hit", "to hit,")
+    assert prints(d)["Tail Attack"] != before["Tail Attack"] and prints(d)["Detect"] == before["Detect"]
