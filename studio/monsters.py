@@ -29,9 +29,9 @@ SRD_CREDIT = ("Includes material from the System Reference Document 5.1 (SRD 5.1
 ABILITIES = ["str", "dex", "con", "int", "wis", "cha"]
 ABILITY_NAMES = {"str": "Strength", "dex": "Dexterity", "con": "Constitution", "int": "Intelligence", "wis": "Wisdom", "cha": "Charisma"}
 SIZES = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"]
-SECTIONS = ["traits", "actions", "bonus_actions", "reactions", "legendary"]
+SECTIONS = ["traits", "actions", "bonus_actions", "reactions", "legendary", "lair"]
 SECTION_NAMES = {"traits": "Traits", "actions": "Actions", "bonus_actions": "Bonus Actions", "reactions": "Reactions",
-                 "legendary": "Legendary Actions"}
+                 "legendary": "Legendary Actions", "lair": "Lair Actions"}
 SPEEDS = ["walk", "burrow", "climb", "fly", "swim"]
 SKILLS = {"acrobatics": "dex", "animal handling": "wis", "arcana": "int", "athletics": "str", "deception": "cha",
           "history": "int", "insight": "wis", "intimidation": "cha", "investigation": "int", "medicine": "wis",
@@ -123,7 +123,7 @@ def blank(name="New monster"):
             "vulnerabilities": "", "resistances": "", "immunities": "", "condition_immunities": "",
             "senses": "", "languages": "", "cr": 0.5,
             "traits": [], "actions": [{"name": "Club", "desc": "Melee Weapon Attack: +2 to hit, reach 5 ft., one target. Hit: 2 (1d4) bludgeoning damage."}],
-            "bonus_actions": [], "reactions": [], "legendary": [], "legendary_count": 3,
+            "bonus_actions": [], "reactions": [], "legendary": [], "legendary_count": 3, "lair": [],
             "notes": "", "source": "custom"}
 
 
@@ -219,7 +219,8 @@ def offense(m):
         ref = max((v for k, v in per.items() if k and re.search(rf"\b{re.escape(k.split(' (')[0])}\b", (a["name"] + " " + a["desc"]).lower())), default=0)
         leg = max(leg, own, ref)
     dpr = round(dpr + leg)
-    text = " ".join(a.get("desc", "") for sec in SECTIONS for a in m.get(sec) or [])
+    # lair actions aren't part of a monster's challenge rating
+    text = " ".join(a.get("desc", "") for sec in SECTIONS if sec != "lair" for a in m.get(sec) or [])
     hits = [int(x.group(2)) * (-1 if x.group(1) in "-−" else 1) for x in _HIT.finditer(text)]
     dcs = [int(x) for x in _DC.findall(text)]
     return {"dpr": dpr, "attack": max(hits) if hits else None, "dc": max(dcs) if dcs else None, "legendary_damage": leg}
@@ -467,6 +468,9 @@ def stat_text(m):
         if sec == "legendary":
             L.append(f"The {m['name'].lower()} can take {m.get('legendary_count') or 3} legendary actions, choosing from the options below. "
                      "Only one legendary action can be used at a time and only at the end of another creature's turn.")
+        if sec == "lair":
+            L.append(f"On initiative count 20 (losing initiative ties), the {m['name'].lower()} takes a lair action to cause one of the "
+                     "following effects. It can't use the same effect two rounds in a row.")
         for a in m[sec]:
             L.append(f"***{a['name']}.*** {a['desc']}" if a["name"] else a["desc"])
     return "\n\n".join(L) + "\n:::"
@@ -549,6 +553,23 @@ def srd_get(index):
     out = clean({k: v for k, v in m.items() if k != "index"})
     out["source"] = "SRD 5.1"
     return out
+
+
+def plain_name(name):
+    """A monster name for matching: no case, no bracketed part, no plural s."""
+    return re.sub(r"s$", "", re.sub(r"\s*[(\[].*?[)\]]", "", str(name or "")).strip().lower())
+
+
+def find_named(camp, name):
+    """One of your monsters by name, or else one from the SRD. None when neither has it."""
+    want = plain_name(name)
+    for x in list_monsters(camp):
+        if plain_name(x["name"]) == want:
+            return get(camp, x["id"])
+    for x in srd():
+        if plain_name(x["name"]) == want:
+            return srd_get(x["index"])
+    return None
 
 
 # ---- 5etools homebrew -------------------------------------------------------------------------------
@@ -784,7 +805,7 @@ def to_foundry(m):
     if leftover:
         sen["special"] = leftover
     items, n = [], 0
-    for sec in SECTIONS:
+    for sec in SECTIONS[:-1]:  # lair actions stay in Lore Studio
         kind = {"traits": "", "actions": "action", "bonus_actions": "bonus", "reactions": "reaction", "legendary": "legendary"}[sec]
         for a in m[sec]:
             n += 1

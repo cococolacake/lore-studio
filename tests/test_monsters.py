@@ -124,3 +124,16 @@ def test_encounters_saved_with_text(tmp_path):
     text = M.encounter_text(camp, got, [3, 3, 3, 3])
     assert text.startswith("**Ambush at the mill:** 3× John Doe's Hound, 4× Goblin · **") and "{actor:Goblin}" in text
     assert text.count(":::stat ") == 2 and "They attack from the loft." in text
+
+
+def test_lair_actions_are_kept_but_not_sent_to_foundry_or_counted_in_cr(tmp_path):
+    from studio import campaign
+    camp = campaign.create(tmp_path / "Camp", "Test")
+    plain = M.clean({"name": "Giant Rat (Sewer Pack)", "actions": [{"name": "Bite", "desc": "Melee Weapon Attack: +4 to hit. Hit: 4 (1d4 + 2) piercing damage."}]})
+    lair = M.clean({**plain, "lair": [{"name": "Flood", "desc": "Each creature must make a DC 25 Strength saving throw or take 3 (1d6) cold damage."}]})
+    assert lair["lair"][0]["name"] == "Flood" and "**LAIR ACTIONS**" in M.stat_text(lair)
+    assert M.offense(lair)["dc"] == M.offense(plain)["dc"]
+    assert not any(i["name"] == "Flood" for i in M.to_foundry(lair)["items"])
+    M.save(camp, plain)
+    assert M.find_named(camp, "giant rats")["name"] == "Giant Rat (Sewer Pack)"
+    assert M.find_named(camp, "Skeletons")["source"] == "SRD 5.1" and M.find_named(camp, "dire unicorns") is None

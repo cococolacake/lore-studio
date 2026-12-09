@@ -188,7 +188,7 @@ function combatProfile(actor) {
         if (activation === "reaction") continue;
         const dmg = (act.labels?.damage || []).map((d) => ({ formula: String(d.formula || ""), type: d.damageType || "" })).filter((d) => d.formula);
         const base = { name: act.name && act.name !== item.name && !/^(attack|save|heal|damage)$/i.test(act.name) ? `${item.name}: ${act.name}` : item.name,
-          activation, level, uses, weapon: item.type === "weapon", area: !!act.target?.template?.type };
+          activation, level, uses, weapon: item.type === "weapon", spell: item.type === "spell", area: !!act.target?.template?.type };
         if (act.type === "attack" && dmg.length) {
           const hit = parseInt(String(act.labels?.toHit || "").replace(/\s/g, ""), 10);
           if (!Number.isNaN(hit)) attacks.push({ ...base, kind: "attack", to_hit: hit, damage: dmg });
@@ -201,7 +201,8 @@ function combatProfile(actor) {
       }
     } catch (err) { console.warn(`${ID} | couldn't read ${item.name} for the combat simulator`, err); }
   }
-  return { saves, slots, attacks_per_action: perAction, attacks: attacks.slice(0, 60), heals: heals.slice(0, 20) };
+  return { saves, slots, attacks_per_action: perAction, attacks: attacks.slice(0, 60), heals: heals.slice(0, 20),
+    condition_immunities: [...(s.traits?.ci?.value ?? [])] };
 }
 
 const num = (v) => (v === undefined || v === null || v === "" ? null : v);
