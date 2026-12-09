@@ -135,7 +135,9 @@ def test_lair_actions_are_kept_sent_to_foundry_and_not_counted_in_cr(tmp_path):
     assert M.offense(lair)["dc"] == M.offense(plain)["dc"]
     actor = M.to_foundry(lair)
     flood = next(i for i in actor["items"] if i["name"] == "Flood")
-    assert flood["system"]["activation"]["type"] == "lair" and actor["system"]["resources"]["lair"] == {"initiative": 20}
+    # the activity's activation is what the dnd5e sheet groups by
+    assert [a["activation"]["type"] for a in flood["system"]["activities"].values()] == ["lair"]
+    assert actor["system"]["resources"]["lair"] == {"initiative": 20}
     assert "lair" not in M.to_foundry(plain)["system"]["resources"]  # a lair set by hand in Foundry is left alone
     back = M.from_foundry({**actor, "_id": "x1"})
     assert [a["name"] for a in back["lair"]] == ["Flood"] and "Flood" not in [a["name"] for a in back["traits"]]
