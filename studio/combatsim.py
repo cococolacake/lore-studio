@@ -26,13 +26,16 @@ ABIL_WORD = {"strength": "str", "dexterity": "dex", "constitution": "con", "inte
 
 _NUM = r"\d+|" + "|".join(WORDNUM)
 _DICE = re.compile(r"(\d*)d(\d+)")
-_DMG_CLAUSE = re.compile(r"\d+\s*\(\s*([0-9d+\-−\s]+)\)\s*([a-z]+)?\s*damage", re.I)
-_HIT = re.compile(r"([+\-−])\s*(\d+)\s+to hit", re.I)
-_DC_SAVE = re.compile(r"DC\s*(\d+)\s+(strength|dexterity|constitution|intelligence|wisdom|charisma)\s+saving throw", re.I)
-_RECHARGE = re.compile(r"recharge\s+(\d)(?:\s*[-–]\s*6)?", re.I)
-_COST = re.compile(r"costs?\s+(\d)\s+actions?", re.I)
-_PER_DAY = re.compile(r"(\d+)\s*/\s*day", re.I)
-_HALF = re.compile(r"half as much|half damage|halves the", re.I)
+DAMAGE_TYPES = ("acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant",
+                "slashing", "thunder")
+# small creatures deal flat damage with no dice ("Hit: 1 piercing damage"), so that form counts too
+_DMG_CLAUSE = re.compile(rf"\d+\s*\(\s*([0-9d+\-−\s]+)\)\s*([a-z]+)?\s*damage|\b(\d+)\s+({'|'.join(DAMAGE_TYPES)})\s+damage", re.I)
+HIT = re.compile(r"([+\-−])\s*(\d+)\s+to hit", re.I)
+DC_SAVE = re.compile(r"DC\s*(\d+)\s+(strength|dexterity|constitution|intelligence|wisdom|charisma)\s+saving throw", re.I)
+RECHARGE = re.compile(r"recharge\s+(\d)(?:\s*[-–]\s*6)?", re.I)
+COST = re.compile(r"costs?\s+(\d)\s+actions?", re.I)
+PER_DAY = re.compile(r"(\d+)\s*/\s*day", re.I)
+HALF = re.compile(r"half as much|half damage|halves the", re.I)
 _HALVES = re.compile(r"halves the (\w+) damage", re.I)
 _POISONED = re.compile(r"\b(?:is|be|becomes?) poisoned", re.I)
 _REPEAT = re.compile(r"repeats? the sav(?:e|ing throw)[^.]*end of (?:each of )?(?:its|her|his|their) turns?", re.I)
@@ -81,27 +84,31 @@ class Dice:
 # ---- monsters -----------------------------------------------------------------------------------
 
 def _damage_parts(text):
-    """[(Dice, type)] for every 'N (XdY + Z) type damage' in an action's text."""
+    """[(Dice, type)] for every 'N (XdY + Z) type damage' and flat 'N type damage' in an action's text."""
     out = []
     for m in _DMG_CLAUSE.finditer(text or ""):
-        d = Dice(m.group(1))
+        # not part of the hit: "..., or 13 (2d8 + 4) if used with two hands" is instead of it, and
+        # "21 (6d6) acid damage at the start of each of its turns" comes later
+        if re.search(r"\bor\s+$", text[:m.start()]) or re.match(r"\s+at the start of", text[m.end():]):
+            continue
+        d = Dice(m.group(1) or m.group(3))
         if d:
-            out.append((d, (m.group(2) or "").lower()))
+            out.append((d, (m.group(2) or m.group(4) or "").lower()))
     return out
 
 
-def _monster_action(a):
+def read_action(a):
     """One action as something the simulator can use, or None if it has no numbers in it."""
     name, desc = a.get("name", ""), a.get("desc", "")
     text = f"{name}. {desc}"
     parts = _damage_parts(desc)
-    hit = _HIT.search(desc)
-    save = _DC_SAVE.search(desc)
-    rech = _RECHARGE.search(name)
-    uses = _PER_DAY.search(name)
+    hit = HIT.search(desc)
+    save = DC_SAVE.search(desc)
+    rech = RECHARGE.search(name)
+    uses = PER_DAY.search(name)
     base = {"name": re.sub(r"\s*\(.*?\)\s*$", "", name).strip(), "label": name, "recharge": int(rech.group(1)) if rech else None,
             "uses": int(uses.group(1)) if uses else None}
-    saving = save and {"dc": int(save.group(1)), "ability": ABIL_WORD[save.group(2).lower()], "half": bool(_HALF.search(desc)),
+    saving = save and {"dc": int(save.group(1)), "ability": ABIL_WORD[save.group(2).lower()], "half": bool(HALF.search(desc)),
                        "condition": "poisoned" if _POISONED.search(desc) else None, "repeat": bool(_REPEAT.search(desc))}
     if hit and parts:
         rider = None
@@ -124,7 +131,7 @@ def _lair_action(a):
     """A lair action: damage like any other action, reinforcements ("1d4 goblins arrive"), or nothing it can use."""
     name, desc = a.get("name", ""), a.get("desc", "")
     label = name or " ".join(desc.split()[:6])
-    own = _monster_action(a)
+    own = read_action(a)
     if own:
         return {**own, "label": label}
     m = _ARRIVE.search(desc)
@@ -173,7 +180,7 @@ def build_monster(m, label):
         if a.get("name", "").lower() == "multiattack":
             multi = a
             continue
-        x = _monster_action(a)
+        x = read_action(a)
         (actions.append(x) if x else skipped.append(a.get("name", "")))
     plan = _multiattack(multi["desc"], actions) if multi else []
     # The free 5e rules data leaves "(Recharge 5-6)" off names like Fire Breath. A big area effect that out-damages
@@ -184,12 +191,12 @@ def build_monster(m, label):
         if a["kind"] == "save" and a.get("area") and not a["recharge"] and not a["uses"] and _avg_damage(a) > plan_avg:
             a["recharge"] = 5
             assumed.append(a["name"])
-    bonus = [x for x in (_monster_action(a) for a in m.get("bonus_actions") or []) if x]
-    skipped += [a.get("name", "") for a in m.get("bonus_actions") or [] if not _monster_action(a)]
+    bonus = [x for x in (read_action(a) for a in m.get("bonus_actions") or []) if x]
+    skipped += [a.get("name", "") for a in m.get("bonus_actions") or [] if not read_action(a)]
     legendary = []
     for a in m.get("legendary") or []:
-        cost = _COST.search(a.get("name", "") + " " + a.get("desc", ""))
-        own = _monster_action(a)
+        cost = COST.search(a.get("name", "") + " " + a.get("desc", ""))
+        own = read_action(a)
         if not own:  # "makes one Golden Dagger attack" / "uses Unseen Gaze"
             ref = next((x for x in sorted(actions + bonus, key=lambda y: -len(y["name"]))
                         if x["name"] and re.search(rf"\b{re.escape(x['name'].lower())}\b", a.get("desc", "").lower())), None)
@@ -203,7 +210,7 @@ def build_monster(m, label):
         name, desc = t.get("name", ""), t.get("desc", "")
         heals = _REGEN.search(desc)
         if "legendary resistance" in name.lower():
-            u = _PER_DAY.search(name + " " + desc)
+            u = PER_DAY.search(name + " " + desc)
             lr = int(u.group(1)) if u else 3
         elif heals:
             off = set().union(*(_types(x) for x in re.split(r"(?<=[.!?])\s+", desc) if _SHUT_OFF.search(x)))
@@ -225,8 +232,7 @@ def build_monster(m, label):
 
 def _types(text):
     t = (text or "").lower()
-    return {w for w in ("acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
-                        "psychic", "radiant", "slashing", "thunder") if w in t}
+    return {w for w in DAMAGE_TYPES if w in t}
 
 
 # ---- player characters --------------------------------------------------------------------------
