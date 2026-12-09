@@ -650,7 +650,7 @@ export function blockEditor({ text, sid, onChange, onlyScene = null, vault = fal
     shelfSortable = new Sortable(shelfList, { ...dragging, sort: false, draggable: ".be-chip", group: { name: "blocks", pull: "clone", put: false }, onStart: snapshot,
       onEnd: (evt) => {
         if (evt.to === evt.from) return;
-        sync({ from: evt.to, to: evt.to });
+        sync({ from: evt.to, to: evt.to, item: evt.item });
         carryOver(evt.item._block);
         draw();
         drawShelf();
