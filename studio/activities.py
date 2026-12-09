@@ -17,8 +17,9 @@ _FT = r"[- ](?:foot|feet|ft\.?)"
 _AREAS = (("line", re.compile(rf"(\d+){_FT}(?:[- ]long)? line(?: that is (\d+){_FT} wide)?", re.I)),
           ("line", re.compile(rf"line that is (\d+){_FT} long(?: and (\d+){_FT} wide)?", re.I)),
           ("cone", re.compile(rf"(\d+){_FT} cone", re.I)),
-          ("sphere", re.compile(rf"(\d+){_FT}[- ]radius sphere", re.I)),
-          ("radius", re.compile(rf"(\d+){_FT}[- ]radius", re.I)),
+          # dnd5e's "radius" is stuck to the creature using it; a sphere can be placed anywhere, so only use radius when the text says so
+          ("radius", re.compile(rf"(\d+){_FT}[- ]radius (?:centered on|around) (?:it|him|her|them|itself|the \w+)\b", re.I)),
+          ("sphere", re.compile(rf"(\d+){_FT}[- ]radius", re.I)),
           ("cube", re.compile(rf"(\d+){_FT} cube", re.I)))
 
 

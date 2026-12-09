@@ -196,7 +196,7 @@ def test_foundry_actions_become_real_activities():
     _, (move,) = _acts(actor, "Scuttle")
     assert move["type"] == "utility" and move["activation"] == {"type": "legendary", "value": 1}
     hole, (save,) = _acts(actor, "Sinkhole")
-    assert save["activation"]["type"] == "lair" and save["save"]["dc"]["formula"] == "16" and save["target"]["template"]["type"] == "radius"
+    assert save["activation"]["type"] == "lair" and save["save"]["dc"]["formula"] == "16" and save["target"]["template"]["type"] == "sphere"  # placed where the GM likes, not stuck to the monster
     assert [e["name"] for e in hole["effects"]] == ["Prone", "Restrained"] and len(save["effects"]) == 2
     ids = [a["_id"] for i in actor["items"] for a in i["system"].get("activities", {}).values()] + [e["_id"] for i in actor["items"] for e in i["effects"]]
     assert len(ids) == len(set(ids)) and all(len(x) == 16 for x in ids)
@@ -241,6 +241,9 @@ def test_foundry_activities_on_awkward_srd_wording():
     assert _srd_feature("stone-golem", "Slow")[1][0]["type"] == "save"
     assert _srd_feature("ettercap", "Web")[1][0]["type"] == "attack"
     assert _srd_feature("ankheg", "Acid Spray")[1][0]["target"]["template"]["type"] == "line"
+    aura = M.clean({"name": "Ember", "actions": [{"name": "Flare", "desc": "Each creature in a 10-foot radius centered on it must make a DC 12 "
+                                                                         "Dexterity saving throw, taking 7 (2d6) fire damage on a failed save."}]})
+    assert _acts(M.to_foundry(aura), "Flare")[1][0]["target"]["template"]["type"] == "radius"
     charm, _ = _srd_feature("aboleth", "Enslave")
     assert [e["name"] for e in charm["effects"]] == ["Charmed"]
 
