@@ -342,11 +342,13 @@ class Fight:
                 self.say(f"Round {self.rounds}")
                 for f in foes:
                     f["la_left"] = f["legendary_count"]
+                lairs = set()  # two of the same boss share one lair, so one lair turn a round between them
                 for kind, who, _ in order:
                     if not self.alive_foes(foes) or not self.standing():
                         break
                     if kind == "lair":
-                        if who["hp_left"] > 0:
+                        if who["hp_left"] > 0 and who["base"] not in lairs:
+                            lairs.add(who["base"])
                             self.lair_turn(who, foes)
                         continue
                     if kind == "pc":

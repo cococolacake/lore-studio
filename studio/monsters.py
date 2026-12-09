@@ -556,8 +556,13 @@ def srd_get(index):
 
 
 def plain_name(name):
-    """A monster name for matching: no case, no bracketed part, no plural s."""
-    return re.sub(r"s$", "", re.sub(r"\s*[(\[].*?[)\]]", "", str(name or "")).strip().lower())
+    """A monster name for matching: no case, no bracketed part, and the same for one or many (wolf and wolves,
+    mummy and mummies, zombie and zombies, witch and witches)."""
+    n = re.sub(r"\s*[(\[].*?[)\]]", "", str(name or "")).strip().lower()
+    for end, one in (("ies", "y"), ("ie", "y"), ("ves", "f"), ("ches", "ch"), ("shes", "sh"), ("xes", "x"), ("sses", "ss"), ("s", "")):
+        if n.endswith(end):
+            return n[:-len(end)] + one
+    return n
 
 
 def find_named(camp, name):

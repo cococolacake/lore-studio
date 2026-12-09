@@ -184,6 +184,8 @@ def test_lair_action_never_repeats_and_unreadable_ones_are_listed():
     _, _, log = fight([pc("A", hp_max=900, hp=900)], [monster(hp=900, lair=lair)], max_rounds=12)
     used = [("Rockfall" in x) for x in log if "Rockfall" in x or "Geyser" in x]
     assert len(used) == 12 and all(a != b for a, b in zip(used, used[1:]))
+    _, _, log = fight([pc("A", hp_max=900, hp=900)], [monster(hp=900, lair=lair), monster(hp=900, lair=lair)], max_rounds=12)
+    assert sum("Rockfall" in x or "Geyser" in x for x in log) == 12  # two of the same boss share the lair turn
     odd = monster(lair=[{"name": "", "desc": "The walls weep until the next round."}, {"name": "Call", "desc": "Two dire unicorns arrive."}])
     r = S.simulate([pc("A")], [(odd, 1)], runs=5, seed=1)
     assert r["left_out"][0]["lair"] == ["The walls weep until the next", "Call"]

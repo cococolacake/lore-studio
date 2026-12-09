@@ -137,3 +137,5 @@ def test_lair_actions_are_kept_but_not_sent_to_foundry_or_counted_in_cr(tmp_path
     M.save(camp, plain)
     assert M.find_named(camp, "giant rats")["name"] == "Giant Rat (Sewer Pack)"
     assert M.find_named(camp, "Skeletons")["source"] == "SRD 5.1" and M.find_named(camp, "dire unicorns") is None
+    assert [M.find_named(camp, x)["name"] for x in ("dire wolves", "mummies", "zombies", "harpies")] == ["Dire Wolf", "Mummy", "Zombie", "Harpy"]
+    assert M.plain_name("witches") == M.plain_name("Witch") and M.plain_name("foxes") == M.plain_name("Fox")
