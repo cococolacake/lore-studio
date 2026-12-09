@@ -694,7 +694,7 @@ def from_5etools(data):
 
 _FSIZE = {"tiny": "Tiny", "sm": "Small", "med": "Medium", "lg": "Large", "huge": "Huge", "grg": "Gargantuan"}
 _FSIZE_BACK = {v: k for k, v in _FSIZE.items()}
-_ACT = {"action": "actions", "bonus": "bonus_actions", "reaction": "reactions", "legendary": "legendary"}
+_ACT = {"action": "actions", "bonus": "bonus_actions", "reaction": "reactions", "legendary": "legendary", "lair": "lair"}
 _SKILL_KEYS = {"acr": "acrobatics", "ani": "animal handling", "arc": "arcana", "ath": "athletics", "dec": "deception",
                "his": "history", "ins": "insight", "itm": "intimidation", "inv": "investigation", "med": "medicine",
                "nat": "nature", "prc": "perception", "prf": "performance", "per": "persuasion", "rel": "religion",
@@ -811,9 +811,7 @@ def to_foundry(m):
         sen["special"] = leftover
     items, n = [], 0
     for sec in SECTIONS:
-        if sec == "lair":  # Foundry has no place for these, so they stay in Lore Studio
-            continue
-        kind = {"traits": "", "actions": "action", "bonus_actions": "bonus", "reactions": "reaction", "legendary": "legendary"}[sec]
+        kind = {"traits": "", "actions": "action", "bonus_actions": "bonus", "reactions": "reaction", "legendary": "legendary", "lair": "lair"}[sec]
         for a in m[sec]:
             n += 1
             sys_ = {"description": {"value": _rolls_html(a["desc"])}, "type": {"value": "monster"}}
@@ -839,7 +837,9 @@ def to_foundry(m):
                        "di": {"value": [], "custom": m.get("immunities", "")}, "dr": {"value": [], "custom": m.get("resistances", "")},
                        "dv": {"value": [], "custom": m.get("vulnerabilities", "")}, "ci": {"value": [], "custom": m.get("condition_immunities", "")}},
             "skills": skills,
-            "resources": {"legact": {"value": m["legendary_count"] if m["legendary"] else 0, "max": m["legendary_count"] if m["legendary"] else 0}},
+            # only the initiative: dnd5e's "has lair" and "in lair" switches raise legendary actions, resistances and XP
+            "resources": {"legact": {"value": m["legendary_count"] if m["legendary"] else 0, "max": m["legendary_count"] if m["legendary"] else 0},
+                          **({"lair": {"initiative": 20}} if m["lair"] else {})},
         },
         "items": items,
         "flags": {"lore-studio-bridge": {"monster": m.get("id", "")}},
