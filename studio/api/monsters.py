@@ -170,7 +170,7 @@ class MonstersApi:
         groups = [(monsters._resolve(c, g), g["count"]) for g in e["groups"]]
         groups = [(m, n) for m, n in groups if m]
         try:
-            out = combatsim.simulate(members, groups, opts.get("runs") or 1000, opts)
+            out = combatsim.simulate(members, groups, opts.get("runs") or 1000, opts, find=lambda name: monsters.find_named(c, name))
         except ValueError as err:
             raise campaign.CampaignError(str(err))
         out["refreshed"] = refreshed

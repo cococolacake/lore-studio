@@ -17,11 +17,12 @@ On any encounter, **Simulate the fight** runs it against your party hundreds or 
 
 - **Characters come from Foundry.** When Foundry is connected, Lore Studio reads each linked character fresh: hit points, AC, saving throws, spell slots, how many attacks their Attack action makes, and every attack, damaging spell and heal on their sheet. A character with no linked sheet is estimated from their level and marked **est.**
 - **Monsters come from their stat blocks**: attacks, Multiattack, recharge abilities, limited uses, legendary actions and Legendary Resistance, damage resistances and immunities.
+- **Traits and lair actions are read as 5e words them**: healing at the start of its turn (Regeneration, and the damage types that switch it off), Magic Resistance, the poisoned condition on your characters, and lair actions on initiative 20. A lair action such as "1d4 goblins arrive" adds that many Goblins, taken from the encounter, your Monsters or the free 5e rules.
 - **Pick who's fighting**, how many runs, and your table's rules: how critical hits work (double dice, or max plus a roll), whether a natural 1 always misses, and whether characters start at full HP or as they are in Foundry right now.
 - **Boss phases**: tick *One after another* and each monster in the list is fought in order, with the party keeping its hit points and spell slots between them. Put a boss's Phase 1 and Phase 2 in one encounter to see the whole fight.
 - **Watch one fight** shows a round-by-round log, and **What the simulator leaves out** lists every ability it couldn't put a number on.
 
-It's a rough model: everyone fights in one open space, and it skips movement, terrain, conditions, lair actions and spells that don't deal damage. Characters use their best damage each turn and heal a fallen friend when they can, which is more efficient than most tables. Use it to spot a fight that's much easier or much harder than the meter says.
+It's a rough model: everyone fights in one open space, and it skips movement, terrain, conditions other than poisoned, and spells that don't deal damage. Characters use their best damage each turn and heal a fallen friend when they can, which is more efficient than most tables. Use it to spot a fight that's much easier or much harder than the meter says.
 
 ## The party
 

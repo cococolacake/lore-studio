@@ -8,7 +8,7 @@ import { seg, checkEl } from "../components.js";
 const ABILITIES = ["str", "dex", "con", "int", "wis", "cha"];
 const SIZES = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"];
 const SPEEDS = ["walk", "burrow", "climb", "fly", "swim"];
-const SECTIONS = [["traits", "Traits"], ["actions", "Actions"], ["bonus_actions", "Bonus actions"], ["reactions", "Reactions"], ["legendary", "Legendary actions"]];
+const SECTIONS = [["traits", "Traits"], ["actions", "Actions"], ["bonus_actions", "Bonus actions"], ["reactions", "Reactions"], ["legendary", "Legendary actions"], ["lair", "Lair actions"]];
 const CRS = [0, 0.125, 0.25, 0.5, ...Array.from({ length: 30 }, (_, i) => i + 1)];
 export const crLabel = (c) => ({ 0.125: "1/8", 0.25: "1/4", 0.5: "1/2" })[c] || String(c ?? "?");
 const signed = (n) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
@@ -53,6 +53,7 @@ export function statBlock(m, d) {
     ...SECTIONS.flatMap(([k, label]) => !m[k]?.length ? [] : [
       k === "traits" ? h("div.sb-rule") : h("div.sb-section", label),
       k === "legendary" ? h("p.sb-p", `The ${m.name.toLowerCase()} can take ${m.legendary_count || 3} legendary actions, choosing from the options below. Only one can be used at a time, at the end of another creature's turn.`) : null,
+      k === "lair" ? h("p.sb-p", `On initiative count 20 (losing initiative ties), the ${m.name.toLowerCase()} takes a lair action to cause one of the following effects. It can't use the same effect two rounds in a row.`) : null,
       ...m[k].map((a) => h("p.sb-p", a.name ? h("b.i", `${a.name}. `) : null, a.desc)),
     ]));
 }
@@ -249,7 +250,7 @@ function editor(ctx, root, m0) {
     return card({ title: label, actions: key === "legendary" ? h("label.small.row.nowrap", "Per round ", h("input.input", { type: "number", min: 1, max: 5, value: m.legendary_count || 3, style: { width: "64px" },
       oninput: (e) => { m.legendary_count = Number(e.target.value) || 3; changed(); } })) : null }, list);
   };
-  const notes = card("Notes", h("textarea.input", { rows: 4, value: m.notes || "", placeholder: "Tactics, lair, notes (Foundry biography)", oninput: (e) => { m.notes = e.target.value; changed(); } }));
+  const notes = card("Notes", h("textarea.input", { rows: 4, value: m.notes || "", placeholder: "Tactics, notes (Foundry biography)", oninput: (e) => { m.notes = e.target.value; changed(); } }));
 
   const title = h("span", m.name);
   const toFoundry = async () => {
@@ -464,9 +465,9 @@ function drawResult(box, r) {
       : h("p.tiny.faint", { style: { margin: 0 } }, "Foundry isn't connected, so the last-read sheets are used."),
     r.left_out.length ? h("details.sim-more", h("summary", "What the simulator leaves out"),
       h("p.small.muted", "Not simulated, so the real fight may differ:"),
-      h("ul.small", ...r.left_out.map((m) => h("li", h("b", m.name), ": ", [...m.actions, ...m.traits].join(", ") || "nothing",
+      h("ul.small", ...r.left_out.map((m) => h("li", h("b", m.name), ": ", [...m.actions, ...m.traits, ...m.lair].join(", ") || "nothing",
         m.assumed?.length ? h("span.muted", ` (${m.assumed.join(", ")} treated as Recharge 5–6)`) : null))),
-      h("p.small.muted", "Also skipped: movement, terrain, conditions, lair actions and non-damage spells.")) : null,
+      h("p.small.muted", "Also skipped: movement, terrain, conditions other than poisoned, and non-damage spells.")) : null,
     r.sample.length ? h("details.sim-more", h("summary", "Watch one fight"), h("pre.sim-log", r.sample.join("\n"))) : null);
 }
 
