@@ -188,7 +188,7 @@ def test_lair_action_never_repeats_and_unreadable_ones_are_listed():
     assert sum("Rockfall" in x or "Geyser" in x for x in log) == 12  # two of the same boss share the lair turn
     odd = monster(lair=[{"name": "", "desc": "The walls weep until the next round."}, {"name": "Call", "desc": "Two dire unicorns arrive."}])
     r = S.simulate([pc("A")], [(odd, 1)], runs=5, seed=1)
-    assert r["left_out"][0]["lair"] == ["The walls weep until the next", "Call"]
+    assert r["left_out"][0]["lair"] == ["The walls weep until the next", "Call"] and "  Call: not simulated" in r["sample"]
 
 
 def test_poisoned_characters_attack_with_disadvantage():

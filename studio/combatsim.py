@@ -619,8 +619,10 @@ class Fight:
     def lair_turn(self, f, foes):
         choices = [a for a in f["lair"] if a is not f["last_lair"]]  # never the same one two rounds running
         a = f["last_lair"] = self.rng.choice(choices) if choices else None
-        if not a or a["kind"] == "none":
+        if not a:
             return
+        if a["kind"] == "none":
+            return self.say(f"  {a['label']}: not simulated")
         if a["kind"] != "summon":
             return self.monster_act(f, a)
         n = min(a["count"].roll(self.rng), MAX_FOES - len(self.alive_foes(foes)))
