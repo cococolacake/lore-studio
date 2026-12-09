@@ -243,6 +243,29 @@ if (await page.evaluate(() => document.documentElement.dataset.base) !== "light"
 await page.evaluate(() => { document.documentElement.dataset.base = "light"; });
 await page.waitForTimeout(300);
 await call("save_settings", { theme: { style: "glass", base: "light", family: "default", css: "" } });
+// A chip dragged off the GM vault's shelf becomes a vault block in the scene, and blocks still drag afterwards (#130)
+await call("vault_save", { kind: "npc", title: "Jane Roe", about: "", fields: { look: "Grey braid" }, notes: "" });
+await page.evaluate((id) => window.ctx.go("sessions", { id, tab: "notes" }), sessionId);
+await page.waitForTimeout(1200);
+const dragTo = async (from, to) => {
+  await page.locator(to).first().scrollIntoViewIfNeeded();
+  await page.locator(from).first().scrollIntoViewIfNeeded();
+  const a = await page.locator(from).first().boundingBox(), b = await page.locator(to).first().boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) { await page.mouse.move(a.x + (b.x + 40 - a.x) * i / 12, a.y + (b.y + b.height / 2 - a.y) * i / 12); await page.waitForTimeout(30); }
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+};
+const firstScene = () => page.locator(".be-scenes .be-scene").first().locator(":scope > .be-list > .be-block").count();
+await dragTo(".be-shelf-list .be-chip", ".be-scenes .be-list");
+if (!(await page.$(".be-scenes .be-list .be-vault")) || await page.$(".be-scenes .be-list > .be-chip")) errors.push("A vault chip dragged into a scene didn't become a vault block");
+if (await page.getByRole("button", { name: "Save", exact: true }).isDisabled()) errors.push("Dragging a vault chip into a scene didn't mark the plan as changed");
+const had = await firstScene();
+await dragTo(".be-scenes .be-scene:nth-child(2) .be-list .be-grip", ".be-scenes .be-scene:nth-child(1) .be-list .be-block");
+if (await firstScene() !== had + 1) errors.push("Blocks stopped dragging after a vault chip was dragged in");
+await page.getByRole("button", { name: "Save", exact: true }).click();
+await page.waitForTimeout(500);
 // With AI switched off, the AI pages and buttons are gone and nothing breaks
 await call("save_settings", { ai_off: true });
 await page.goto(url);
