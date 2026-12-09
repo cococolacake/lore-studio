@@ -684,10 +684,18 @@ const handlers = {
       return { id: actor.id, name: actor.name, created: true };
     }
     await actor.update(data);
-    // replace only the features Lore Studio made; anything added in Foundry stays
-    const old = actor.items.filter((i) => i.getFlag?.(ID, "fromStudio")).map((i) => i.id);
-    if (old.length) await actor.deleteEmbeddedDocuments("Item", old);
-    if (items.length) await actor.createEmbeddedDocuments("Item", items);
+    // Only the features Lore Studio made are touched; anything added in Foundry stays. One whose name and text
+    // didn't change (same print) is left as it is, so changes made to it in Foundry survive the update.
+    const fresh = [...items];
+    const stale = [];
+    for (const old of actor.items.filter((i) => i.getFlag?.(ID, "fromStudio"))) {
+      const print = old.getFlag(ID, "print");
+      const at = print ? fresh.findIndex((i) => i.flags?.[ID]?.print === print) : -1;
+      if (at >= 0) fresh.splice(at, 1);
+      else stale.push(old.id);
+    }
+    if (stale.length) await actor.deleteEmbeddedDocuments("Item", stale);
+    if (fresh.length) await actor.createEmbeddedDocuments("Item", fresh);
     return { id: actor.id, name: actor.name, created: false };
   },
 };

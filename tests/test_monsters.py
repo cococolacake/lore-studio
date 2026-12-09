@@ -146,3 +146,82 @@ def test_lair_actions_are_kept_sent_to_foundry_and_not_counted_in_cr(tmp_path):
     assert M.find_named(camp, "Skeletons")["source"] == "SRD 5.1" and M.find_named(camp, "dire unicorns") is None
     assert [M.find_named(camp, x)["name"] for x in ("dire wolves", "mummies", "zombies", "harpies")] == ["Dire Wolf", "Mummy", "Zombie", "Harpy"]
     assert M.plain_name("witches") == M.plain_name("Witch") and M.plain_name("foxes") == M.plain_name("Fox")
+
+
+def _acts(actor, name):
+    it = next(i for i in actor["items"] if i["name"] == name)
+    return it, list(it["system"]["activities"].values())
+
+
+def test_foundry_actions_become_real_activities():
+    m = M.clean({"name": "Sand Stinger", "legendary_count": 3, "actions": [
+        {"name": "Pincer", "desc": "Melee Weapon Attack: +10 to hit, reach 5 ft., one target. Hit: 9 (1d6 + 6) slashing damage plus 3 (1d6) poison damage."},
+        {"name": "Sting", "desc": "Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 11 (1d10 + 6) piercing damage, and the target must make "
+                                  "a DC 17 Constitution saving throw, taking 28 (8d6) poison damage on a failed save, or half as much on a success."},
+        {"name": "Needle", "desc": "Ranged Weapon Attack: +5 to hit, range 30/120 ft., one target. Hit: 1 piercing damage plus 21 (6d6) poison damage, and the "
+                                   "target is poisoned until it finishes a short or long rest. A successful DC 14 Constitution saving throw halves the "
+                                   "poison damage and avoids the condition."},
+        {"name": "Acid Spray (Recharge 5-6)", "desc": "It spews acid in a 60-foot line that is 5 feet wide. Each creature in the line makes a DC 17 Dexterity "
+                                                      "saving throw. On a failure, it takes 45 (10d8) acid damage and is poisoned for 1 minute. On a success, half damage."},
+        {"name": "Roar (3/Day)", "desc": "Each creature within 30 feet must succeed on a DC 15 Wisdom saving throw or become frightened for 1 minute."},
+        {"name": "Posture", "desc": "It rears up and hisses."}],
+        "legendary": [{"name": "Pincer (Costs 2 Actions)", "desc": "It makes one Pincer attack."}, {"name": "Scuttle", "desc": "It moves up to 20 feet."}],
+        "lair": [{"name": "Sinkhole", "desc": "The sand in a 10-foot radius collapses. Each creature there must succeed on a DC 16 Dexterity saving throw "
+                                              "or fall prone and be restrained."}]})
+    actor = M.to_foundry(m)
+    _, (pincer,) = _acts(actor, "Pincer")
+    assert pincer["type"] == "attack" and pincer["attack"] == {"ability": "none", "bonus": "10", "flat": True, "type": {"value": "melee", "classification": "weapon"}}
+    assert pincer["range"] == {"value": "5", "units": "ft"} and pincer["damage"]["parts"] == [
+        {"number": 1, "denomination": 6, "bonus": "6", "types": ["slashing"]}, {"number": 1, "denomination": 6, "bonus": "", "types": ["poison"]}]
+    _, (hit, save) = _acts(actor, "Sting")
+    assert hit["type"] == "attack" and [p["types"] for p in hit["damage"]["parts"]] == [["piercing"]] and hit["range"]["value"] == "10"
+    assert save["type"] == "save" and save["save"] == {"ability": ["con"], "dc": {"calculation": "", "formula": "17"}}
+    assert save["damage"] == {"onSave": "half", "parts": [{"number": 8, "denomination": 6, "bonus": "", "types": ["poison"]}]}
+    assert hit["otherActivityId"] == save["_id"]  # Midi-QOL rolls the save after a hit
+    needle, (hit, save) = _acts(actor, "Needle")
+    assert hit["attack"]["type"]["value"] == "ranged" and hit["range"] == {"value": "30", "long": "120", "units": "ft"}
+    assert hit["damage"]["parts"] == [{"custom": {"enabled": True, "formula": "1"}, "types": ["piercing"]}]
+    assert save["damage"]["onSave"] == "half" and save["damage"]["parts"][0]["number"] == 6 and save["save"]["dc"]["formula"] == "14"
+    assert [e["statuses"] for e in needle["effects"]] == [["poisoned"]] and save["effects"] == [{"_id": needle["effects"][0]["_id"]}]
+    spray, (save,) = _acts(actor, "Acid Spray (Recharge 5-6)")
+    assert spray["system"]["uses"] == {"max": "1", "recovery": [{"period": "recharge", "formula": "5", "type": "recoverAll"}]}
+    assert save["consumption"]["targets"] == [{"type": "itemUses", "target": "", "value": "1"}]
+    assert save["target"]["template"] == {"type": "line", "size": "60", "width": "5", "units": "ft"} and [e["name"] for e in spray["effects"]] == ["Poisoned"]
+    roar, (save,) = _acts(actor, "Roar (3/Day)")
+    assert roar["system"]["uses"]["max"] == "3" and save["damage"] == {"onSave": "none", "parts": []} and [e["name"] for e in roar["effects"]] == ["Frightened"]
+    _, (plain,) = _acts(actor, "Posture")
+    assert plain["type"] == "utility" and plain["activation"] == {"type": "action", "value": 1}
+    _, (copy,) = _acts(actor, "Pincer (Costs 2 Actions)")
+    assert copy["type"] == "attack" and copy["activation"] == {"type": "legendary", "value": 2} and copy["damage"] == pincer["damage"]
+    _, (move,) = _acts(actor, "Scuttle")
+    assert move["type"] == "utility" and move["activation"] == {"type": "legendary", "value": 1}
+    hole, (save,) = _acts(actor, "Sinkhole")
+    assert save["activation"]["type"] == "lair" and save["save"]["dc"]["formula"] == "16" and save["target"]["template"]["type"] == "radius"
+    assert [e["name"] for e in hole["effects"]] == ["Prone", "Restrained"] and len(save["effects"]) == 2
+    ids = [a["_id"] for i in actor["items"] for a in i["system"].get("activities", {}).values()] + [e["_id"] for i in actor["items"] for e in i["effects"]]
+    assert len(ids) == len(set(ids)) and all(len(x) == 16 for x in ids)
+    back = M.from_foundry({**actor, "_id": "x1"})
+    assert [(a["name"], a["desc"]) for a in back["actions"]] == [(a["name"], a["desc"]) for a in m["actions"]]
+    assert [a["name"] for a in back["legendary"]] == ["Pincer (Costs 2 Actions)", "Scuttle"] and [a["name"] for a in back["lair"]] == ["Sinkhole"]
+
+
+def test_every_srd_monster_converts_to_known_activities():
+    for x in M.srd_list():
+        for it in M.to_foundry(M.srd_get(x["index"]))["items"]:
+            assert all(a["type"] in ("attack", "save", "utility") for a in it["system"].get("activities", {}).values())
+    _, (breath,) = _acts(M.to_foundry(M.srd_get("adult-red-dragon")), "Fire Breath")
+    assert breath["type"] == "save" and breath["target"]["template"] == {"type": "cone", "size": "60", "width": "", "units": "ft"}
+    wolf, (bite, trip) = _acts(M.to_foundry(M.srd_get("wolf")), "Bite")
+    assert trip["damage"]["parts"] == [] and [e["name"] for e in wolf["effects"]] == ["Prone"]
+
+
+def test_feature_print_changes_only_with_the_feature():
+    def prints(m):
+        return {i["name"]: i["flags"]["lore-studio-bridge"]["print"] for i in M.to_foundry(m)["items"]}
+    g = M.srd_get("goblin")
+    before = prints(g)
+    assert before == prints(M.srd_get("goblin"))
+    g["actions"][0]["desc"] = g["actions"][0]["desc"].replace("+4 to hit", "+6 to hit")
+    after = prints(g)
+    changed = g["actions"][0]["name"]
+    assert after[changed] != before[changed] and {k: v for k, v in after.items() if k != changed} == {k: v for k, v in before.items() if k != changed}

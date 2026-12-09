@@ -26,7 +26,10 @@ ABIL_WORD = {"strength": "str", "dexterity": "dex", "constitution": "con", "inte
 
 _NUM = r"\d+|" + "|".join(WORDNUM)
 _DICE = re.compile(r"(\d*)d(\d+)")
-_DMG_CLAUSE = re.compile(r"\d+\s*\(\s*([0-9d+\-−\s]+)\)\s*([a-z]+)?\s*damage", re.I)
+DAMAGE_TYPES = ("acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant",
+                "slashing", "thunder")
+# "9 (1d6 + 6) slashing damage", or a flat "1 piercing damage" with no dice
+_DMG_CLAUSE = re.compile(rf"\d+\s*\(\s*([0-9d+\-−\s]+)\)\s*([a-z]+)?\s*damage|\b(\d+)\s+({'|'.join(DAMAGE_TYPES)})\s+damage", re.I)
 _HIT = re.compile(r"([+\-−])\s*(\d+)\s+to hit", re.I)
 _DC_SAVE = re.compile(r"DC\s*(\d+)\s+(strength|dexterity|constitution|intelligence|wisdom|charisma)\s+saving throw", re.I)
 _RECHARGE = re.compile(r"recharge\s+(\d)(?:\s*[-–]\s*6)?", re.I)
@@ -81,16 +84,16 @@ class Dice:
 # ---- monsters -----------------------------------------------------------------------------------
 
 def _damage_parts(text):
-    """[(Dice, type)] for every 'N (XdY + Z) type damage' in an action's text."""
+    """[(Dice, type)] for every 'N (XdY + Z) type damage' and flat 'N type damage' in an action's text."""
     out = []
     for m in _DMG_CLAUSE.finditer(text or ""):
-        d = Dice(m.group(1))
+        d = Dice(m.group(1) or m.group(3))
         if d:
-            out.append((d, (m.group(2) or "").lower()))
+            out.append((d, (m.group(2) or m.group(4) or "").lower()))
     return out
 
 
-def _monster_action(a):
+def read_action(a):
     """One action as something the simulator can use, or None if it has no numbers in it."""
     name, desc = a.get("name", ""), a.get("desc", "")
     text = f"{name}. {desc}"
@@ -124,7 +127,7 @@ def _lair_action(a):
     """A lair action: damage like any other action, reinforcements ("1d4 goblins arrive"), or nothing it can use."""
     name, desc = a.get("name", ""), a.get("desc", "")
     label = name or " ".join(desc.split()[:6])
-    own = _monster_action(a)
+    own = read_action(a)
     if own:
         return {**own, "label": label}
     m = _ARRIVE.search(desc)
@@ -173,7 +176,7 @@ def build_monster(m, label):
         if a.get("name", "").lower() == "multiattack":
             multi = a
             continue
-        x = _monster_action(a)
+        x = read_action(a)
         (actions.append(x) if x else skipped.append(a.get("name", "")))
     plan = _multiattack(multi["desc"], actions) if multi else []
     # The free 5e rules data leaves "(Recharge 5-6)" off names like Fire Breath. A big area effect that out-damages
@@ -184,12 +187,12 @@ def build_monster(m, label):
         if a["kind"] == "save" and a.get("area") and not a["recharge"] and not a["uses"] and _avg_damage(a) > plan_avg:
             a["recharge"] = 5
             assumed.append(a["name"])
-    bonus = [x for x in (_monster_action(a) for a in m.get("bonus_actions") or []) if x]
-    skipped += [a.get("name", "") for a in m.get("bonus_actions") or [] if not _monster_action(a)]
+    bonus = [x for x in (read_action(a) for a in m.get("bonus_actions") or []) if x]
+    skipped += [a.get("name", "") for a in m.get("bonus_actions") or [] if not read_action(a)]
     legendary = []
     for a in m.get("legendary") or []:
         cost = _COST.search(a.get("name", "") + " " + a.get("desc", ""))
-        own = _monster_action(a)
+        own = read_action(a)
         if not own:  # "makes one Golden Dagger attack" / "uses Unseen Gaze"
             ref = next((x for x in sorted(actions + bonus, key=lambda y: -len(y["name"]))
                         if x["name"] and re.search(rf"\b{re.escape(x['name'].lower())}\b", a.get("desc", "").lower())), None)
@@ -225,8 +228,7 @@ def build_monster(m, label):
 
 def _types(text):
     t = (text or "").lower()
-    return {w for w in ("acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
-                        "psychic", "radiant", "slashing", "thunder") if w in t}
+    return {w for w in DAMAGE_TYPES if w in t}
 
 
 # ---- player characters --------------------------------------------------------------------------

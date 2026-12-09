@@ -10,6 +10,7 @@ https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is lic
 Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
 """
 import copy
+import itertools
 import json
 import math
 import re
@@ -783,10 +784,6 @@ def _rolls_html(text):
     return f"<p>{t}</p>"
 
 
-def _activity_id(n):
-    return f"ls{n:014d}"
-
-
 def to_foundry(m):
     """A dnd5e NPC actor (create data) from a Lore Studio monster. Works with dnd5e 3.x to 5.x: actions are feature
     items with their activation set both the old way and as a "utility" activity."""
@@ -809,18 +806,22 @@ def to_foundry(m):
     leftover = re.sub(r"(blindsight|darkvision|tremorsense|truesight)\s+\d+\s*ft\.?,?", "", m.get("senses") or "", flags=re.I).strip(" ,")
     if leftover:
         sen["special"] = leftover
-    items, n = [], 0
+    from . import activities, combatsim  # they read monsters, so this can't sit at the top
+    items, ids = [], (f"ls{n:014d}" for n in itertools.count(1))
     for sec in SECTIONS:
         kind = {"traits": "", "actions": "action", "bonus_actions": "bonus", "reactions": "reaction", "legendary": "legendary", "lair": "lair"}[sec]
         for a in m[sec]:
-            n += 1
             sys_ = {"description": {"value": _rolls_html(a["desc"])}, "type": {"value": "monster"}}
+            effects = []
             if kind:
-                sys_["activation"] = {"type": kind, "value": 1}
-                aid = _activity_id(n)
-                sys_["activities"] = {aid: {"_id": aid, "type": "utility", "activation": {"type": kind, "value": 1}, "name": ""}}
-            items.append({"name": a["name"] or SECTION_NAMES[sec], "type": "feat", "system": sys_,
-                          "flags": {"lore-studio-bridge": {"fromStudio": True}}})
+                cost = combatsim._COST.search(a["name"] + " " + a["desc"]) if sec == "legendary" else None
+                cost = int(cost.group(1)) if cost else 1
+                sys_["activation"] = {"type": kind, "value": cost}
+                sys_["activities"], uses, effects = activities.build(a, kind, cost, ids, m["actions"] + m["bonus_actions"])
+                if uses:
+                    sys_["uses"] = uses
+            items.append({"name": a["name"] or SECTION_NAMES[sec], "type": "feat", "system": sys_, "effects": effects, "sort": 100 * (len(items) + 1),
+                          "flags": {"lore-studio-bridge": {"fromStudio": True, "print": activities.fingerprint(sec, a)}}})
     import html as H
     return {
         "name": m["name"], "type": "npc",
