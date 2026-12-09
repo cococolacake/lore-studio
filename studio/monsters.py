@@ -805,7 +805,9 @@ def to_foundry(m):
     if leftover:
         sen["special"] = leftover
     items, n = [], 0
-    for sec in SECTIONS[:-1]:  # lair actions stay in Lore Studio
+    for sec in SECTIONS:
+        if sec == "lair":  # Foundry has no place for these, so they stay in Lore Studio
+            continue
         kind = {"traits": "", "actions": "action", "bonus_actions": "bonus", "reactions": "reaction", "legendary": "legendary"}[sec]
         for a in m[sec]:
             n += 1

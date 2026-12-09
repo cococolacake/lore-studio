@@ -148,7 +148,7 @@ def test_magic_resistance_gives_advantage_against_spells_only():
     plain = saved([], spell=True)
     assert saved(res, spell=True) > plain + 0.15
     assert abs(saved(res, spell=False, weapon=True) - plain) < 0.1
-    # an older Foundry module sends no spell flag: a levelled spell still counts, and so does a cantrip with a save
+    # an older Foundry module sends no spell flag: a cantrip with a save still counts as a spell
     assert saved(res, level=0) > plain + 0.15
 
 
@@ -156,12 +156,13 @@ def test_lair_reinforcements_join_the_fight():
     boss = monster(name="Warren Queen", hp=400, lair=[{"name": "More of Them", "desc": "1d4 goblins arrive from the tunnels."}])
     log = S.simulate([pc("A")], [(boss, 1), (srd("Goblin"), 1)], runs=1, seed=1, opts={"max_rounds": 6})["sample"]
     assert any("More of Them:" in x and "Goblin join" in x for x in log)
-    # named with a bracket in the encounter, or not in it at all: found through the lookup
+    # found in the encounter under a bracketed name, left out when it's nowhere, found through the lookup otherwise
     guard = {**srd("Goblin"), "name": "Goblin (Tunnel Guard)"}
     assert not S.simulate([pc("A")], [(boss, 1), (guard, 1)], runs=5, seed=2)["left_out"][0]["lair"]
     assert S.simulate([pc("A")], [(boss, 1)], runs=5, seed=2)["left_out"][0]["lair"] == ["More of Them"]
-    r = S.simulate([pc("A")], [(boss, 1)], runs=1, seed=2, find=lambda name: srd("Goblin"), opts={"max_rounds": 6})
-    assert any("Goblin join" in x for x in r["sample"])
+    wordy = monster(name="Warren Queen", hp=400, lair=[{"name": "Dig", "desc": "Two goblins claw their way out of the ground and join the fight."}])
+    r = S.simulate([pc("A")], [(wordy, 1)], runs=1, seed=2, find=lambda name: srd("Goblin") if name == "goblins" else None, opts={"max_rounds": 6})
+    assert any("Dig: 2 Goblin join" in x for x in r["sample"])
 
 
 def test_lair_reinforcements_stop_at_twelve_foes():
@@ -206,6 +207,8 @@ def test_poisoned_characters_attack_with_disadvantage():
     lasting = S.build_monster(spit("."), "Thing")["actions"][0]
     passing = S.build_monster(spit(" for 1 minute (it repeats the save at the end of each of its turns)."), "Thing")["actions"][0]
     assert lasting["condition"] == passing["condition"] == "poisoned" and passing["repeat"] and not lasting["repeat"]
+    # a disease's "every 24 hours ... must repeat the saving throw" is not a save at the end of each turn
+    assert not next(x for x in S.build_monster(srd("Otyugh"), "Otyugh")["actions"] if x["name"] == "Bite")["rider"]["repeat"]
     # with +40 to the save, one that can be repeated is gone at the end of their next turn, and a lasting one stays
     f, _, _ = fight([pc("A", saves={"con": 40})], [monster()], max_rounds=1)
     for effect, still in ((passing, False), (lasting, True)):

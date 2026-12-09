@@ -34,11 +34,11 @@ _PER_DAY = re.compile(r"(\d+)\s*/\s*day", re.I)
 _HALF = re.compile(r"half as much|half damage|halves the", re.I)
 _HALVES = re.compile(r"halves the (\w+) damage", re.I)
 _POISONED = re.compile(r"\b(?:is|be|becomes?) poisoned", re.I)
-_REPEAT = re.compile(r"repeats? the sav(?:e|ing throw)", re.I)
+_REPEAT = re.compile(r"repeats? the sav(?:e|ing throw)[^.]*end of (?:each of )?(?:its|her|his|their) turns?", re.I)
 _REGEN = re.compile(r"regains?\s+(?:\d+\s*\(\s*([0-9d+\s]+)\)|([0-9d+\s]+?))\s+hit points? at the start of (?:each of )?(?:its|her|his|their) turns?", re.I)
 _SHUT_OFF = re.compile(r"doesn['’]t function|doesn['’]t work|does not", re.I)
 _COUNT = r"\d*d\d+(?:\s*\+\s*\d+)?|\d+|" + "|".join(WORDNUM)
-_ARRIVE = re.compile(rf"\b({_COUNT})\s+([a-z][a-z' -]*?)\s+(?:arrive|appear|climb|crawl|emerge|join|rise|burst)", re.I)
+_ARRIVE = re.compile(rf"\b({_COUNT})\s+([a-z][a-z', -]*?)\s+(?:arrive|appear|climb|crawl|emerge|join|rise|burst)", re.I)
 MAX_FOES = 12  # reinforcements stop here, so a long fight can't snowball
 _AREA = re.compile(r"\beach creature\b|\bcreatures? (?:in|within) (?:a|an|the)?\s*\d+[- ]f(?:oo)?t", re.I)
 
@@ -659,8 +659,11 @@ def simulate(party_entries, groups, runs=1000, opts=None, seed=None, find=None):
     for b in built:
         for a in b["lair"]:
             if a["kind"] == "summon":
-                want = M.plain_name(a["who"])
-                m = next((m for m, _ in groups if M.plain_name(m["name"]) == want), None) or (find(a["who"]) if find else None)
+                # "skeletons claw their way out and" is still Skeletons: try the words before the verb, longest name first
+                words = re.findall(r"[a-z'-]+", a["who"].lower())
+                names = [" ".join(words[:n]) for n in range(len(words), 0, -1)]
+                m = next((m for name in names for m, _ in groups if M.plain_name(m["name"]) == M.plain_name(name)), None)
+                m = m or next((x for x in map(find, names if find else []) if x), None)
                 if m:
                     a["monster"] = dict(build_monster(m, m["name"]), lair=[])
                 else:
