@@ -51,7 +51,7 @@ export async function vaultForm(entry) {
   };
   name.addEventListener("input", linkByName);
   aboutIn.addEventListener("input", () => { auto = false; linkedNote.textContent = ""; });
-  linkByName();
+  if (!entry.about_title) linkByName();       // the form shown again keeps what was typed in the box
   async function find() {
     const q = aboutIn.value.trim();
     if (!q) return clear(hits);

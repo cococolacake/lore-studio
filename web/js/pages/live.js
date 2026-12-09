@@ -252,8 +252,10 @@ export default {
     const loadAlways = async () => { if (alwaysFrame) alwaysFrame.srcdoc = themedNotes(await api.live_scene(sid, "always")); };
 
     // ---- rearrange: the open scene as blocks, saved to the plan as you go
-    let editor = null, planVersion = null, saveTimer = null, unsaved = null;
-    async function saveEdit() {
+    let editor = null, planVersion = null, saveTimer = null, unsaved = null, saving = Promise.resolve();
+    // one save at a time, so a slow save that fails can't put older text back over a newer one
+    const saveEdit = () => (saving = saving.catch(() => {}).then(saveNow));
+    async function saveNow() {
       clearTimeout(saveTimer);
       if (unsaved == null) return;
       const text = unsaved;
@@ -272,6 +274,7 @@ export default {
       try {
         const p = await api.plan(sid);
         planVersion = p.version;
+        unsaved = null;
         const n = p.scenes.findIndex((x) => x.id === sc.id);
         if (n < 0) return toast("This scene isn't in the plan any more", "Open the plan to edit it.", "warn", "alert");
         editor = blockEditor({ text: p.text, sid, vault: true, addImage: (d) => api.add_plan_image(sid, d), onlyScene: n,
@@ -294,7 +297,7 @@ export default {
       loadAlways();
       return true;
     }
-    ctx.onLeave(() => { saveEdit().catch(() => {}); editor?.destroy(); });
+    ctx.onLeave(() => { saveEdit().catch(toastError); editor?.destroy(); });
 
     async function loadScene() {
       const sc = st.scenes[idx()];
