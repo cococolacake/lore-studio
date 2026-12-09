@@ -457,7 +457,7 @@ def stat_text(m):
         if m.get(k):
             extra.append(f"**{label}** {m[k]}")
     extra.append(f"**Senses** " + ", ".join(x for x in [m.get("senses"), f"passive Perception {d['passive']}"] if x))
-    extra.append(f"**Languages** {m.get('languages') or '—'} · **Challenge** {d['cr_label']} ({d['xp']:,} XP)")
+    extra.append(f"**Languages** {m.get('languages') or '–'} · **Challenge** {d['cr_label']} ({d['xp']:,} XP)")
     L.append(" · ".join(extra))
     for sec in SECTIONS:
         if not m[sec]:

@@ -65,11 +65,11 @@ export function empty(ic, title, text, ...actions) {
 }
 
 export function kv(rows) {
-  return h("div.kv", rows.filter(Boolean).map(([k, v]) => h("div.kv-row", h("span.faint", k), h("span", v ?? "—"))));
+  return h("div.kv", rows.filter(Boolean).map(([k, v]) => h("div.kv-row", h("span.faint", k), h("span", v ?? "–"))));
 }
 
 export function stat(k, v, small) {
-  return h("div.stat", h("div.k", k), h("div.v", v ?? "—", small ? h("small", " " + small) : null));
+  return h("div.stat", h("div.k", k), h("div.v", v ?? "–", small ? h("small", " " + small) : null));
 }
 
 // ---- toasts ----
@@ -117,7 +117,7 @@ export async function promptBox(title, label, value = "") {
 
 // ---- formatting ----
 export function fmtDuration(s) {
-  if (s == null || isNaN(s)) return "—";
+  if (s == null || isNaN(s)) return "–";
   s = Math.round(s);
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
   if (hh) return `${hh}h ${String(mm).padStart(2, "0")}m`;

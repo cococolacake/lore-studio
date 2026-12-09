@@ -48,7 +48,7 @@ export function statBlock(m, d) {
     line("Damage Vulnerabilities", m.vulnerabilities), line("Damage Resistances", m.resistances),
     line("Damage Immunities", m.immunities), line("Condition Immunities", m.condition_immunities),
     line("Senses", [m.senses, `passive Perception ${d.passive}`].filter(Boolean).join(", ")),
-    line("Languages", m.languages || "—"),
+    line("Languages", m.languages || "–"),
     h("div.sb-line", h("b", "Challenge "), `${d.cr_label} (${d.xp.toLocaleString()} XP)`, h("span.faint", ` · Proficiency ${signed(d.prof)}`)),
     ...SECTIONS.flatMap(([k, label]) => !m[k]?.length ? [] : [
       k === "traits" ? h("div.sb-rule") : h("div.sb-section", label),
@@ -197,8 +197,8 @@ function editor(ctx, root, m0) {
       h("div.row.nowrap", h("div.cr-big", h("span.tiny.faint", "Challenge"), h("b", crLabel(m.cr))),
         h("div.grow.small", h("div", "Estimated: ", h("b", `CR ${crLabel(e.cr)}`), off >= 2 ? h("span.chip.warn", { style: { marginLeft: "var(--s2)" } }, "check") : off ? null : h("span.chip.good", { style: { marginLeft: "var(--s2)" } }, "matches")),
           h("div.tiny.faint", `Defense ${crLabel(e.defensive)} · Offense ${crLabel(e.offensive)}`))),
-      h("div.cr-facts", fact("Damage per round", e.dpr), fact("Attack bonus", e.attack != null ? signed(e.attack) : "—"),
-        fact("Save DC", e.dc ?? "—"), fact("Effective HP", e.effective_hp)),
+      h("div.cr-facts", fact("Damage per round", e.dpr), fact("Attack bonus", e.attack != null ? signed(e.attack) : "–"),
+        fact("Save DC", e.dc ?? "–"), fact("Effective HP", e.effective_hp)),
       h("div.row", { style: { gap: "var(--s2)" } },
         e.cr !== m.cr ? btn(`Use CR ${crLabel(e.cr)}`, { size: "sm", kind: "ghost", onclick: () => { m.cr = e.cr; crSel.value = e.cr; changed(); } }) : null),
       h("p.tiny.faint", { style: { margin: 0 } }, "DMG method: HP, AC, damage and attack bonus. Spells aren't counted.")));
@@ -319,7 +319,7 @@ async function encounterView(ctx, root, eid, onListChange) {
   const fact = (l, v) => h("div", h("span.tiny.faint", l), h("b", String(v)));
   function drawEval() {
     clear(meterBox, meter(ev));
-    clear(facts, fact("XP to share", ev.xp.toLocaleString()), fact("Per character", ev.xp_per_character != null ? ev.xp_per_character.toLocaleString() : "—"),
+    clear(facts, fact("XP to share", ev.xp.toLocaleString()), fact("Per character", ev.xp_per_character != null ? ev.xp_per_character.toLocaleString() : "–"),
       fact("Monsters", ev.monsters), fact("Multiplier", `×${ev.multiplier}${ev.counted !== ev.monsters ? ` (${ev.monsters - ev.counted} too weak to count)` : ""}`));
   }
   function drawGroups() {
@@ -454,7 +454,7 @@ function drawResult(box, r) {
     h("div.row.nowrap", { style: { alignItems: "baseline", gap: "var(--s3)" } },
       h("b.sim-win", { class: tone }, pct(r.win)), h("span.grow.small.muted", `of ${r.runs.toLocaleString()} fights won`), h("span.chip", { class: tone }, verdict)),
     h("div.cr-facts",
-      fact("Party falls", pct(r.loss)), fact("Rounds (when they win)", r.rounds ?? "—"),
+      fact("Party falls", pct(r.loss)), fact("Rounds (when they win)", r.rounds ?? "–"),
       fact("Someone dies", pct(r.any_death)), fact(r.phases > 1 ? "Phases" : "Too long (stalemate)", r.phases > 1 ? r.phases : pct(r.stalemate))),
     h("div.sim-pcs", h("div.sim-pc.head", h("span", ""), h("span", "Drops"), h("span", "Dies"), h("span", "HP left"), h("span", "Dmg/fight")),
       ...r.party.map((p) => h("div.sim-pc", { title: [`AC ${p.ac} · ${p.hp_max} HP`, p.options.length ? `Uses: ${p.options.join(", ")}` : "", p.heals.length ? `Heals: ${p.heals.join(", ")}` : "", ...p.notes].filter(Boolean).join("\n") },

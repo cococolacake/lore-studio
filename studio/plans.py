@@ -634,13 +634,13 @@ details.act .body{{padding:14px 16px 18px;display:flex;flex-direction:column;gap
 .col{{display:flex;flex-direction:column;gap:16px;min-width:0}}
 .col-title{{margin:0;font-size:12px;font-family:var(--font);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}}
 .vcard{{border-radius:14px;background:var(--bg);padding:12px 16px;display:flex;flex-direction:column;gap:8px;font-size:15px}}
-.vcard .nm{{font-family:var(--display);font-weight:600;font-size:18px;color:var(--accent-text)}}.vcard .ln{{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:-6px}}
+.vcard .nm{{font-family:var(--display);font-weight:600;font-size:18px;color:var(--accent-text)}}.vcard .ln{{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:-4px}}
 .vcard dl{{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}}.vcard dt{{color:var(--muted);font-size:13px;padding-top:2px}}.vcard dd{{margin:0}}.vcard dd.secret{{color:var(--ember)}}
-.stock{{list-style:none;margin:0;padding:0}}.stock li{{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--line)}}
+.stock{{list-style:none;margin:0;padding:0}}.stock li{{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px dashed var(--line)}}
 .stock .t{{font-size:13px;color:var(--muted);white-space:nowrap}}.stock li.out>span:first-child{{text-decoration:line-through;color:var(--muted)}}
-.cue{{display:flex;flex-direction:column;gap:2px;align-self:flex-start;border-radius:14px;padding:10px 16px;background:var(--accent-soft);max-width:100%}}
+.cue{{display:flex;flex-direction:column;gap:2px;align-self:flex-start;border-radius:14px;padding:8px 16px;background:var(--accent-soft);max-width:100%}}
 .cue .nm{{font-weight:650;color:var(--accent-text)}}.cue .ln{{font-size:13px;color:var(--muted)}}
-figure.img{{margin:0;display:flex;flex-direction:column;gap:6px}}figure.img img{{max-width:100%;border-radius:14px;display:block}}
+figure.img{{margin:0;display:flex;flex-direction:column;gap:8px}}figure.img img{{max-width:100%;border-radius:14px;display:block}}
 figure.img figcaption{{font-size:13px;color:var(--muted)}}
 .kv{{font-size:13px;color:var(--muted);letter-spacing:.03em;font-style:normal}}
 .divider{{text-align:center;color:var(--muted);letter-spacing:.6em;font-size:14px}}
@@ -708,7 +708,7 @@ def render_scene(text, scene_id):
             # the room under the last block sits inside the scene, and the scene fills the frame, so a CSS theme that paints
             # the scene as a card never leaves a strip of the frame showing below it
             "body{padding:0;background:transparent}.wrap{max-width:none;gap:0}"
-            "section.scene{box-shadow:none;padding:24px 26px 64px;background:transparent;box-sizing:border-box;min-height:100vh}"
+            "section.scene{box-shadow:none;padding:24px 24px 64px;background:transparent;box-sizing:border-box;min-height:100vh}"
             # several Always up scenes stack, and only the last one stretches to the bottom of the frame
             + (".wrap{min-height:100vh;display:flex;flex-direction:column}section.scene{min-height:0}"
                "section.scene:last-child{flex:1}section.scene:not(:last-child){padding-bottom:0}" if len(shown) > 1 else "") +
