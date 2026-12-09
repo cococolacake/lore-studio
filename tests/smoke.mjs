@@ -243,6 +243,21 @@ if (await page.evaluate(() => document.documentElement.dataset.base) !== "light"
 await page.evaluate(() => { document.documentElement.dataset.base = "light"; });
 await page.waitForTimeout(300);
 await call("save_settings", { theme: { style: "glass", base: "light", family: "default", css: "" } });
+// In live mode's Rearrange, arrow keys in a block's menu move through the menu, not on to the next scene (#132)
+await call("start_plan", sessionId);
+await page.evaluate((id) => window.ctx.go("live", { id }), sessionId);
+await page.waitForTimeout(1200);
+const nowPlaying = () => page.locator(".live-bar h1").textContent();
+const playing = await nowPlaying();
+await page.getByRole("button", { name: "Rearrange" }).click();
+await page.waitForTimeout(800);
+await page.locator(".be-block .be-grip").first().click();
+await page.keyboard.press("ArrowRight");
+await page.waitForTimeout(800);
+if (await nowPlaying() !== playing || !(await page.$(".be"))) errors.push("An arrow key in a block's menu changed the scene in live mode");
+await page.keyboard.press("Escape");
+await page.getByRole("button", { name: "Done" }).click();
+await page.waitForTimeout(500);
 // With AI switched off, the AI pages and buttons are gone and nothing breaks
 await call("save_settings", { ai_off: true });
 await page.goto(url);

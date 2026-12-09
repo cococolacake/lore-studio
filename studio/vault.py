@@ -9,8 +9,8 @@ and the player lore book never does (the folder is GM-only). What makes it an en
     rarity, price, properties                    (item)
     owner, restocks                              (shop)
 
-A shop's stock is the list in its body: "- Potion of Healing | 50 gp | 3" (name | price | how many are left;
-no number means plenty). Sales are noted under "## Sold".
+A shop's stock is the list under "## Stock" in its body: "- Potion of Healing | 50 gp | 3" (name | price | how many
+are left; no number means plenty). Sales are noted under "## Sold".
 
 A plan points at an entry with a :::vault block. Lines inside it change a field for that session only:
 
@@ -30,6 +30,7 @@ KINDS = {"npc": ("NPCs", ("look", "voice", "persona", "wants", "secret")), "item
 NAMES = {"npc": "NPC", "item": "Item", "shop": "Shop", "place": "Place", "faction": "Faction", "blank": "Note"}
 REF = re.compile(r"^:::[ \t]*vault[ \t]+(.+?)[ \t]*\n((?:(?!:::).*\n)*?):::[ \t]*$", re.M)
 STOCK = re.compile(r"^\s*[-*]\s+(.+)$")
+STOCK_AT = re.compile(r"^## Stock[ \t]*$", re.M)
 SOLD = "## Sold"
 SOLD_AT = re.compile(r"^## Sold[ \t]*$", re.M)
 
@@ -69,21 +70,28 @@ def _parts(body):
     return body[:m.start()], sold, "\n".join(rest).strip()
 
 
+def _head(body):
+    """A shop's body above "## Sold" in two: its notes, and the rows of its stock list. The list sits under "## Stock",
+    so the notes can hold lists of their own. A page from before that heading is read the old way: every list line is stock."""
+    head = _parts(body)[0]
+    m = STOCK_AT.search(head)
+    lines = (head[m.end():] if m else head).split("\n")
+    notes = ([head[:m.start()]] if m else []) + [ln for ln in lines if not STOCK.match(ln)]
+    return "\n".join(notes).strip(), [STOCK.match(ln).group(1) for ln in lines if STOCK.match(ln)]
+
+
 def _stock(body):
-    """(stock, sold) from a shop's body: the list above "## Sold", and the sales under it."""
-    head, sold, _ = _parts(body)
+    """(stock, sold) from a shop's body: the list under "## Stock", and the sales under "## Sold"."""
     stock = []
-    for ln in head.split("\n"):
-        m = STOCK.match(ln)
-        if m:
-            name, price, qty = ([x.strip() for x in m.group(1).split("|")] + ["", ""])[:3]
-            stock.append({"name": name, "price": price, "qty": int(qty) if re.fullmatch(r"[0-9]+", qty) else None})
-    return stock, sold
+    for row in _head(body)[1]:
+        name, price, qty = ([x.strip() for x in row.split("|")] + ["", ""])[:3]
+        stock.append({"name": name, "price": price, "qty": int(qty) if re.fullmatch(r"[0-9]+", qty) else None})
+    return stock, _parts(body)[1]
 
 
 def _notes(body):
     """A shop's notes: its body above "## Sold", without the stock list."""
-    return "\n".join(ln for ln in _parts(body)[0].split("\n") if not STOCK.match(ln)).strip()
+    return _head(body)[0]
 
 
 def _cell(v):
@@ -93,7 +101,9 @@ def _cell(v):
 def _shop_body(notes, stock, sold, rest=""):
     rows = [" | ".join(x for x in [_cell(s["name"]), _cell(s.get("price")), "" if s.get("qty") is None else str(s["qty"])]).rstrip(" |")
             for s in stock if _cell(s.get("name"))]
-    return "\n\n".join(x for x in [notes.strip(), "\n".join(f"- {r}" for r in rows),
+    # an empty shop keeps the heading when its notes hold a list, or that list would be read back as stock
+    listed = rows or any(STOCK.match(ln) for ln in notes.split("\n"))
+    return "\n\n".join(x for x in [notes.strip(), "\n".join(["## Stock", *(f"- {r}" for r in rows)]) if listed else "",
                                    "\n".join([SOLD, *(f"- {x}" for x in sold)]) if sold else "", rest] if x) + "\n"
 
 
@@ -241,6 +251,17 @@ def session_label(s):
     return f"Session {s['number']}" if s.get("number") is not None else s["title"]
 
 
+def sale_label(camp, sid):
+    """What a session's sales are noted under: its label, with its id when another session has the same label,
+    so two sessions never share sales. "" when there's no such session."""
+    sessions = camp.sessions()
+    s = next((x for x in sessions if x["id"] == sid), None)
+    if not s:
+        return ""
+    label = session_label(s)
+    return label if sum(session_label(x) == label for x in sessions) == 1 else f"{label} ({sid})"
+
+
 def ref_block(camp, sid, pid):
     """The :::vault block to drop into a session's plan. Changes made for the latest earlier session carry over."""
     ids = [s["id"] for s in camp.sessions()]
@@ -263,7 +284,7 @@ def expand(camp, text, sid=None):
             been = [session_label(s) for s, _ in uses(camp, e["id"]) if s["id"] != sid]
             lines += [f"Where: {', '.join(e['maps'])}"] if e["maps"] else []
             lines += [f"Visited: {', '.join(been)}"] if been else []
-            here = next((session_label(s) for s in camp.sessions() if s["id"] == sid), "")
+            here = sale_label(camp, sid)
             sold = [x.split(": sold ", 1)[1] for x in e["sold"] if here and x.startswith(here + ": sold ")]
             lines += ["Sold: " + ", ".join(f"{n} ×{sold.count(n)}" if sold.count(n) > 1 else n for n in dict.fromkeys(sold))] if sold else []
             left = [_left(s, e["sold"], here, e["restocks"]) for s in e["stock"]]

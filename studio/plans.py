@@ -697,14 +697,21 @@ def render_scene(text, scene_id):
     sc = next((x for x in scenes if x.get("id") == scene_id), None)
     if not sc:
         return ""
-    body = _scene_body(sc)
-    kind = f' {E(sc["kind"])}' if sc.get("kind") else ""
+    def section(x):
+        kind = f' {E(x["kind"])}' if x.get("kind") else ""
+        return (f'<section class="scene"><div class="scene-head">{_tag(x, kind)}'
+                f'<h2>{inline(x["title"])}</h2></div>{_scene_body(x)}</section>')
+    # live mode has one Always up column, so every Always up scene goes in it, as they all do in the saved notes
+    shown = [x for x in scenes if x["attrs"].get("always")] if sc["attrs"].get("always") else [sc]
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f"<style>{css()}"
             # the room under the last block sits inside the scene, and the scene fills the frame, so a CSS theme that paints
             # the scene as a card never leaves a strip of the frame showing below it
             "body{padding:0;background:transparent}.wrap{max-width:none;gap:0}"
             "section.scene{box-shadow:none;padding:24px 26px 64px;background:transparent;box-sizing:border-box;min-height:100vh}"
+            # several Always up scenes stack, and only the last one stretches to the bottom of the frame
+            + (".wrap{min-height:100vh;display:flex;flex-direction:column}section.scene{min-height:0}"
+               "section.scene:last-child{flex:1}section.scene:not(:last-child){padding-bottom:0}" if len(shown) > 1 else "") +
             ".gm li{border-radius:6px;padding:1px 4px;margin-left:-4px}"
             ".gm li>.tickbox{all:unset;box-sizing:border-box;display:inline-block;width:15px;height:15px;margin:0 7px -2px 0;border-radius:4px;"
             "box-shadow:inset 0 0 0 1.5px var(--muted);cursor:pointer;vertical-align:baseline;position:relative}"
@@ -725,8 +732,7 @@ def render_scene(text, scene_id):
             ".col.shut>.colbtn{position:static;margin-top:4px}"
             ".col.shut::after{content:attr(data-name);writing-mode:vertical-rl;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}"
             "</style></head><body>"
-            f'<div class="wrap"><section class="scene"><div class="scene-head">{_tag(sc, kind)}'
-            f'<h2>{inline(sc["title"])}</h2></div>{body}</section></div></body></html>').replace("<body>", '<body class="live">', 1)
+            f'<div class="wrap">{"".join(section(x) for x in shown)}</div></body></html>').replace("<body>", '<body class="live">', 1)
 
 
 # read-aloud bodies hold only <p> and <span>, so the first </div> closes the box
