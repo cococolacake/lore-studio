@@ -228,3 +228,40 @@ def test_a_picture_dropped_in_a_lore_page_is_kept_in_the_campaign(a):
     assert a.add_lore_image(png) == url                      # the same picture twice is one file
     with pytest.raises(campaign.CampaignError):
         a.add_lore_image("data:text/html;base64,PGI+")
+
+
+def test_a_shops_notes_can_hold_lists(a):
+    camp = a._campaign
+    notes = "Smells of tar.\n\n- Closed on holy days\n- Haggles with dwarves"
+    shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor", "notes": notes, "stock": [{"name": "Rope", "price": "1 gp", "qty": 2}]})
+    assert shop["notes"] == notes and shop["stock"] == [{"name": "Rope", "price": "1 gp", "qty": 2}]
+    assert "## Stock\n- Rope | 1 gp | 2" in camp.read_page(shop["id"])["body"]
+    sold = a.vault_sell(shop["id"], "Rope")
+    assert sold["notes"] == notes and sold["stock"][0]["qty"] == 1 and sold["sold"] == ["Sold Rope"]
+    assert a.vault_save({**sold, "stock": []})["notes"] == notes                      # with nothing for sale, the lists are still notes
+    # a page written before "## Stock" is read as it always was: every list line above "## Sold" is stock
+    camp.write_page(shop["id"], camp.read_page(shop["id"])["meta"], "Smells of tar.\n\n- Rope | 1 gp | 2\n")
+    assert a.vault_entry(shop["id"])["stock"] == [{"name": "Rope", "price": "1 gp", "qty": 2}] and a.vault_entry(shop["id"])["notes"] == "Smells of tar."
+
+
+def test_sessions_with_the_same_number_keep_their_own_sales(a):
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor", "restocks": True, "stock": [{"name": "Rope", "price": "1 gp", "qty": 1}]})
+    one = camp.create_session("Market Day", 3)
+    a.vault_sell(shop["id"], "Rope", one)
+    two = camp.create_session("Market Night", 3)                                      # a second session 3, made after the first one's sale
+    assert a.vault_sell(shop["id"], "Rope", two)["left"] == 0                         # the shop restocked: this session hasn't bought any
+    assert a.vault_entry(shop["id"])["sold"] == ["Session 3: sold Rope", f"Session 3 ({two}): sold Rope"]
+    with pytest.raises(campaign.CampaignError):
+        a.vault_sell(shop["id"], "Rope", one)                                         # the first session's own sale still counts as its own
+    assert a.vault_put_back(shop["id"], one, "Rope")["sold"] == [f"Session 3 ({two}): sold Rope"]
+    assert a.vault_put_back(shop["id"], two)["sold"] == []
+
+
+def test_a_shops_stock_ends_at_the_next_heading(a):
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor", "stock": [{"name": "Rope", "price": "1 gp", "qty": 2}]})
+    camp.write_page(shop["id"], camp.read_page(shop["id"])["meta"], "Intro.\n\n## Stock\n- Rope | 1 gp | 2\n\n## Secrets\n- The owner is a spy\n")
+    assert [s["name"] for s in a.vault_entry(shop["id"])["stock"]] == ["Rope"]
+    sold = a.vault_sell(shop["id"], "Rope")
+    assert [s["name"] for s in sold["stock"]] == ["Rope"] and "## Secrets\n- The owner is a spy" in sold["notes"]

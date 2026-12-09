@@ -235,6 +235,15 @@ def test_live_scene_fills_its_frame():
     assert re.search(r"section\.scene\{[^}]*min-height:100vh", scene)
 
 
+def test_live_mode_shows_every_always_up_scene():
+    plan = "## Tracker {always}\nInitiative order.\n\n## Rumours {always}\nThe mill is haunted.\n\n## Opening\nThe inn.\n"
+    column = plans.render_scene(plan, "always")
+    assert "Initiative order." in column and "The mill is haunted." in column and "The inn." not in column
+    assert "section.scene:last-child{flex:1}" in column                                # stacked: only the last one stretches to the bottom
+    one = plans.render_scene(plan, "s1")
+    assert one.count("<section") == 1 and "last-child{flex:1}" not in one
+
+
 def test_saved_notes_use_the_default_accent():
     page = plans.render(PLAN, "The Sunken Crown", 6)
     assert "--accent:#9381FF" in page   # the same colour saved notes have always had

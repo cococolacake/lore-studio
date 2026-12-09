@@ -420,7 +420,7 @@ export default {
     document.addEventListener("keydown", keys);
     ctx.onLeave(() => document.removeEventListener("keydown", keys));
     function keys(e) {
-      if (e.target.closest("input, textarea, select, .be")) return;
+      if (e.target.closest("input, textarea, select, .be, .be-menu")) return;
       if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); nextBtn.click(); }
       if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prevBtn.click(); }
       if (e.key === "n") { e.preventDefault(); noteIn.focus(); }
