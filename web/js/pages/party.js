@@ -79,7 +79,7 @@ async function fixHp(ctx, p) {
     const num = h("input.input", { type: "number", min: 1, max: r.die, value: isNum ? cur : "", hidden: !isNum, style: { width: "72px" },
       oninput: () => { (choices[r.class_id] ??= {})[r.level] = Math.min(r.die, Math.max(1, Number(num.value) || 1)); calc(); } });
     const sel = h("select.select", { onchange: (e) => { e.target.closest(".hp-row")?.classList.remove("bad"); (choices[r.class_id] ??= {})[r.level] = e.target.value === "num" ? Number(num.value) || 1 : e.target.value; num.hidden = e.target.value !== "num"; calc(); drawOverride(); } },
-      h("option", { value: "", selected: cur == null, disabled: true }, "— not set —"),
+      h("option", { value: "", selected: cur == null, disabled: true }, "Not set"),
       h("option", { value: "max", selected: cur === "max" }, `Max (${r.die})`),
       h("option", { value: "avg", selected: cur === "avg" }, `Average (${Math.floor(r.die / 2) + 1})`),
       h("option", { value: "num", selected: isNum }, "Rolled…"));
@@ -166,9 +166,9 @@ async function profile(ctx, root, p, origin) {
       h("div.field", h("label", "Foundry character"), h("div.row.nowrap", link, p.foundry_id ? btn("Read sheet", { icon: "refresh", size: "sm", onclick: read }) : null)),
       s ? h("div.stack.sm",
         h("div.pc-stats",
-          stat("Level", s.level ?? "—"), stat("HP", s.hp_max != null ? `${s.hp ?? "?"} / ${s.hp_max}` : "—", chk?.problems?.length ? "warn" : ""),
-          stat("AC", s.ac ?? "—"), stat("Speed", s.speed ? `${s.speed} ft.` : "—"), stat("Passive Perception", s.passive ?? "—"), s.spell_dc ? stat("Spell save DC", s.spell_dc) : null),
-        h("div.pc-abil", ABIL.map((a) => h("div", h("span.tiny.faint", a.toUpperCase()), h("b", s.abilities?.[a]?.value ?? "—"), h("span.tiny", s.abilities?.[a] ? signed(s.abilities[a].mod) : "")))),
+          stat("Level", s.level ?? "–"), stat("HP", s.hp_max != null ? `${s.hp ?? "?"} / ${s.hp_max}` : "–", chk?.problems?.length ? "warn" : ""),
+          stat("AC", s.ac ?? "–"), stat("Speed", s.speed ? `${s.speed} ft.` : "–"), stat("Passive Perception", s.passive ?? "–"), s.spell_dc ? stat("Spell save DC", s.spell_dc) : null),
+        h("div.pc-abil", ABIL.map((a) => h("div", h("span.tiny.faint", a.toUpperCase()), h("b", s.abilities?.[a]?.value ?? "–"), h("span.tiny", s.abilities?.[a] ? signed(s.abilities[a].mod) : "")))),
         chk ? h("div.row.nowrap", { style: { gap: "var(--s2)" } },
           chk.problems.length ? h("span.chip.warn", icon("alert"), `Hit points: ${chk.problems.length} thing${chk.problems.length === 1 ? "" : "s"} to check`)
             : h("span.chip.good", icon("check"), chk.override != null ? "Max HP set by hand" : "Hit points add up"),
