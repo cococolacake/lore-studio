@@ -213,6 +213,10 @@ def test_poisoned_characters_attack_with_disadvantage():
     assert not next(x for x in S.build_monster(srd("Otyugh"), "Otyugh")["actions"] if x["name"] == "Bite")["rider"]["repeat"]
     # with +40 to the save, one that can be repeated is gone at the end of their next turn, and a lasting one stays
     f, _, _ = fight([pc("A", saves={"con": 40})], [monster()], max_rounds=1)
+    f.log.clear()
+    f.poison(f.pcs[0], passing)
+    f.poison(f.pcs[0], passing)
+    assert f.log == ["  A is poisoned"]  # poisoned again while still poisoned: said once
     for effect, still in ((passing, False), (lasting, True)):
         f.pcs[0]["poisoned"] = effect
         f.shake_off(f.pcs[0])

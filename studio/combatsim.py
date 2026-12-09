@@ -528,8 +528,9 @@ class Fight:
         """The poisoned condition from a failed save. One that lasts the whole fight isn't replaced by one that can be shaken off."""
         if "poisoned" in c["immune_conditions"] or (c["poisoned"] and not c["poisoned"]["repeat"]):
             return
+        if not c["poisoned"]:
+            self.say(f"  {c['name']} is poisoned")
         c["poisoned"] = effect
-        self.say(f"  {c['name']} is poisoned")
 
     def shake_off(self, c):
         p = c["poisoned"]
