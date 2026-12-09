@@ -228,6 +228,13 @@ def test_notes_follow_the_app_theme_only_inside_the_app():
     assert "data-notes" not in re.search(r"<html[^>]*>", scene).group(0)
 
 
+def test_live_scene_fills_its_frame():
+    # a CSS theme can paint the scene as a card; any body padding below it shows the frame behind as a separate strip
+    scene = plans.render_scene(PLAN, plans.parse(PLAN)[1][1]["id"])
+    assert "body{padding:0;" in scene
+    assert re.search(r"section\.scene\{[^}]*min-height:100vh", scene)
+
+
 def test_saved_notes_use_the_default_accent():
     page = plans.render(PLAN, "The Sunken Crown", 6)
     assert "--accent:#9381FF" in page   # the same colour saved notes have always had

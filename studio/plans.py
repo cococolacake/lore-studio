@@ -701,7 +701,10 @@ def render_scene(text, scene_id):
     kind = f' {E(sc["kind"])}' if sc.get("kind") else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f"<style>{css()}"
-            "body{padding:0 0 40px;background:transparent}.wrap{max-width:none;gap:0}section.scene{box-shadow:none;padding:24px 26px 26px;background:transparent}"
+            # the room under the last block sits inside the scene, and the scene fills the frame, so a CSS theme that paints
+            # the scene as a card never leaves a strip of the frame showing below it
+            "body{padding:0;background:transparent}.wrap{max-width:none;gap:0}"
+            "section.scene{box-shadow:none;padding:24px 26px 64px;background:transparent;box-sizing:border-box;min-height:100vh}"
             ".gm li{border-radius:6px;padding:1px 4px;margin-left:-4px}"
             ".gm li>.tickbox{all:unset;box-sizing:border-box;display:inline-block;width:15px;height:15px;margin:0 7px -2px 0;border-radius:4px;"
             "box-shadow:inset 0 0 0 1.5px var(--muted);cursor:pointer;vertical-align:baseline;position:relative}"
