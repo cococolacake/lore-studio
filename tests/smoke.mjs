@@ -120,6 +120,34 @@ if (await nowPlaying() !== playing || !(await page.$(".be"))) errors.push("An ar
 await page.keyboard.press("Escape");
 await page.getByRole("button", { name: "Done" }).click();
 await page.waitForTimeout(500);
+// Rearrange keeps the editor open, and the edits, when saving the plan fails; the next save has them (#134)
+await page.getByRole("button", { name: "Rearrange" }).click();
+await page.waitForTimeout(800);
+await page.route("**/api/save_plan", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ error: "The disk is full." }) }));
+await page.locator(".be-title").fill("Renamed Live");
+await page.getByRole("button", { name: "Done" }).click();
+await page.waitForTimeout(1200);
+if (!(await page.$(".be"))) errors.push("Rearrange closed although saving the plan failed");
+await page.unroute("**/api/save_plan");
+for (const t of await page.$$(".toast")) await t.evaluate((el) => el.remove());
+await page.getByRole("button", { name: "Done" }).click();
+await page.waitForTimeout(1200);
+if (await page.$(".be") || !(await call("plan", sessionId)).text.includes("## Renamed Live")) errors.push("Edits made before a failed save weren't saved by the next one");
+// The vault form links the lore page whose name is typed, and never quietly keeps the old link (#134)
+await call("new_page", null, "Millbrook");
+const smith = await call("vault_save", { kind: "npc", title: "The Smith", about: "Characters/John Doe", fields: {}, notes: "" });
+await page.evaluate((id) => window.ctx.go("lore", { id }), smith.id);
+await page.waitForTimeout(800);
+await page.getByTitle("Edit in the vault").click();
+await page.waitForTimeout(500);
+await page.getByPlaceholder("Find a lore page").fill("Nowhere At All");
+await page.getByRole("button", { name: "Save", exact: true }).click();
+await page.waitForTimeout(600);
+if ((await call("vault_entry", smith.id)).about !== "Characters/John Doe" || !(await page.getByPlaceholder("Find a lore page").count())) errors.push("The vault form saved a lore page name that matches nothing");
+await page.getByPlaceholder("Find a lore page").fill("millbrook");
+await page.getByRole("button", { name: "Save", exact: true }).click();
+await page.waitForTimeout(800);
+if ((await call("vault_entry", smith.id)).about !== "Millbrook") errors.push("The vault form didn't link the lore page whose name was typed");
 // Timeline: blocks on nearly the same date never draw their labels over each other or over the lane name
 for (let d = 1; d <= 6; d++) await call("timeline_save_block", { title: `A block with a fairly long name ${d}`, start: { y: 1, m: 0, d } });
 await page.evaluate(() => localStorage.removeItem("ls:timelineCam"));

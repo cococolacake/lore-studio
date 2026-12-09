@@ -35,12 +35,15 @@ export async function vaultForm(entry) {
   const hits = h("div.live-look");
   // a new entry named like a lore page is about that page, unless you say otherwise
   const linkedNote = h("div.help");
-  const titles = entry.id ? [] : await api.page_titles().catch(() => []);
+  const titles = await api.page_titles().catch(() => []);
+  const byName = (text) => {
+    const low = text.trim().toLowerCase();
+    return low && titles.find((p) => !p.id.startsWith("GM Vault/") && (p.title.toLowerCase() === low || p.aliases.some((a) => a.toLowerCase() === low)));
+  };
   let auto = false;
   const linkByName = () => {
     if (entry.id || (about && !auto)) return;
-    const low = name.value.trim().toLowerCase();
-    const hit = low && titles.find((p) => !p.id.startsWith("GM Vault/") && (p.title.toLowerCase() === low || p.aliases.some((a) => a.toLowerCase() === low)));
+    const hit = byName(name.value);
     auto = !!hit;
     about = hit ? hit.id : "";
     aboutIn.value = hit ? hit.title : "";
@@ -48,7 +51,7 @@ export async function vaultForm(entry) {
   };
   name.addEventListener("input", linkByName);
   aboutIn.addEventListener("input", () => { auto = false; linkedNote.textContent = ""; });
-  linkByName();
+  if (!entry.about_title) linkByName();       // the form shown again keeps what was typed in the box
   async function find() {
     const q = aboutIn.value.trim();
     if (!q) return clear(hits);
@@ -99,11 +102,18 @@ export async function vaultForm(entry) {
     h("p.tiny.faint", { style: { margin: 0 } }, "Kept in the GM Vault folder. Players never see it, and nothing here changes the player page.")),
   [{ label: "Cancel", kind: "ghost", value: false }, { label: "Save", kind: "primary", icon: "check", value: true }]);
   if (!ok) return null;
-  const typed = { id: entry.id, kind, title: name.value, about: aboutIn.value.trim() ? about || entry.about || "" : "", about_title: aboutIn.value.trim(),
+  // a name typed without picking a result still means that page, never the one the entry was about before
+  const typedAbout = aboutIn.value.trim();
+  if (typedAbout && !about) about = byName(typedAbout)?.id || "";
+  const typed = { id: entry.id, kind, title: name.value, about: typedAbout ? about : "", about_title: typedAbout,
     fields: Object.fromEntries(VAULT_FIELDS[kind].map(([k]) => [k, inputs[k].value])), notes: notes.value, stock: readStock(), restocks: restocks.checked };
   if (!name.value.trim()) {
     toast("Give it a name", "", "warn", "alert", 3000);
     return vaultForm(typed);          // the form again, with everything typed so far
+  }
+  if (typedAbout && !about) {
+    toast(`No lore page called ${typedAbout}`, "Pick one from the list, or clear the box.", "warn", "alert");
+    return vaultForm(typed);
   }
   try { return await api.vault_save(typed); } catch (e) { toastError(e); return null; }
 }
