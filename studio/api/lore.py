@@ -202,11 +202,11 @@ class LoreApi:
 
     def vault_sell(self, pid, item, sid=None):
         c = self._camp()
-        return vault.sell(c, pid, item, vault.sale_label(c, sid))
+        return vault.sell(c, pid, item, vault.sale_labels(c, sid))
 
     def vault_put_back(self, pid, sid, item=None):
         c = self._camp()
-        return vault.put_back(c, pid, vault.sale_label(c, sid), item)
+        return vault.put_back(c, pid, vault.sale_labels(c, sid), item)
 
     def vault_uses(self, pid):
         """The sessions whose plans point at this entry: [{id, label}]."""

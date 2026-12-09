@@ -247,10 +247,21 @@ def test_a_shops_notes_can_hold_lists(a):
 def test_sessions_with_the_same_number_keep_their_own_sales(a):
     camp = a._campaign
     shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor", "restocks": True, "stock": [{"name": "Rope", "price": "1 gp", "qty": 1}]})
-    one, two, three = camp.create_session("Market Day", 3), camp.create_session("Market Night", 3), camp.create_session("The Road", 4)
+    one = camp.create_session("Market Day", 3)
     a.vault_sell(shop["id"], "Rope", one)
+    two = camp.create_session("Market Night", 3)                                      # a second session 3, made after the first one's sale
     assert a.vault_sell(shop["id"], "Rope", two)["left"] == 0                         # the shop restocked: this session hasn't bought any
-    assert a.vault_entry(shop["id"])["sold"] == [f"Session 3 ({one}): sold Rope", f"Session 3 ({two}): sold Rope"]
-    assert a.vault_put_back(shop["id"], two, "Rope")["sold"] == [f"Session 3 ({one}): sold Rope"]
-    a.vault_sell(shop["id"], "Rope", three)
-    assert a.vault_entry(shop["id"])["sold"][-1] == "Session 4: sold Rope"            # a label of its own stays as it reads
+    assert a.vault_entry(shop["id"])["sold"] == ["Session 3: sold Rope", f"Session 3 ({two}): sold Rope"]
+    with pytest.raises(campaign.CampaignError):
+        a.vault_sell(shop["id"], "Rope", one)                                         # the first session's own sale still counts as its own
+    assert a.vault_put_back(shop["id"], one, "Rope")["sold"] == [f"Session 3 ({two}): sold Rope"]
+    assert a.vault_put_back(shop["id"], two)["sold"] == []
+
+
+def test_a_shops_stock_ends_at_the_next_heading(a):
+    camp = a._campaign
+    shop = a.vault_save({"kind": "shop", "title": "The Rusty Anchor", "stock": [{"name": "Rope", "price": "1 gp", "qty": 2}]})
+    camp.write_page(shop["id"], camp.read_page(shop["id"])["meta"], "Intro.\n\n## Stock\n- Rope | 1 gp | 2\n\n## Secrets\n- The owner is a spy\n")
+    assert [s["name"] for s in a.vault_entry(shop["id"])["stock"]] == ["Rope"]
+    sold = a.vault_sell(shop["id"], "Rope")
+    assert [s["name"] for s in sold["stock"]] == ["Rope"] and "## Secrets\n- The owner is a spy" in sold["notes"]

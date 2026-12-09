@@ -74,10 +74,19 @@ def _head(body):
     """A shop's body above "## Sold" in two: its notes, and the rows of its stock list. The list sits under "## Stock",
     so the notes can hold lists of their own. A page from before that heading is read the old way: every list line is stock."""
     head = _parts(body)[0]
-    m = STOCK_AT.search(head)
-    lines = (head[m.end():] if m else head).split("\n")
-    notes = ([head[:m.start()]] if m else []) + [ln for ln in lines if not STOCK.match(ln)]
-    return "\n".join(notes).strip(), [STOCK.match(ln).group(1) for ln in lines if STOCK.match(ln)]
+    found = list(STOCK_AT.finditer(head))
+    if not found:
+        lines = head.split("\n")
+        return "\n".join(ln for ln in lines if not STOCK.match(ln)).strip(), [STOCK.match(ln).group(1) for ln in lines if STOCK.match(ln)]
+    # the last "## Stock" is the list's; it runs to the next heading, and what's written after that is notes again
+    m, rows, after, ended = found[-1], [], [], False
+    for ln in head[m.end():].split("\n"):
+        ended = ended or bool(re.match(r"^#{1,6}\s", ln))
+        if not ended and STOCK.match(ln):
+            rows.append(STOCK.match(ln).group(1))
+        else:
+            after.append(ln)
+    return "\n".join([head[:m.start()], *after]).strip(), rows
 
 
 def _stock(body):
@@ -176,16 +185,17 @@ def price_cp(text):
     return round(sum(float(n.replace(",", "")) * worth[c] for n, c in parts)) if parts and not left else None
 
 
-def _left(row, sold, session, restocks):
+def _left(row, sold, labels, restocks):
     """How many of an item can still be bought. A shop that restocks starts each session full, so only this session's sales count."""
     if row["qty"] is None:
         return None
-    return max(0, row["qty"] - sold.count(f"{session}: sold {row['name']}")) if restocks else row["qty"]
+    return max(0, row["qty"] - sum(sold.count(f"{x}: sold {row['name']}") for x in labels)) if restocks else row["qty"]
 
 
-def sell(camp, pid, item, session=""):
+def sell(camp, pid, item, labels=()):
     """One of an item sold, and noted under "## Sold". A shop that restocks keeps the number on its page
-    and is back to it next session; any other shop has one fewer for good. Returns the entry, with "left"."""
+    and is back to it next session; any other shop has one fewer for good. labels is the session's sale_labels,
+    or nothing for a sale outside a session. Returns the entry, with "left"."""
     meta, body = _read(camp, pid)
     if meta.get("vault") != "shop":
         raise CampaignError("Only a shop sells things.")
@@ -194,23 +204,23 @@ def sell(camp, pid, item, session=""):
     if not row:
         raise CampaignError(f"{item} isn't in this shop's stock.")
     restocks = bool(meta.get("restocks"))
-    if _left(row, sold, session, restocks) == 0:
+    if _left(row, sold, labels, restocks) == 0:
         raise CampaignError(f"{item} is sold out.")
     if row["qty"] is not None and not restocks:
         row["qty"] -= 1
-    sold.append(f"{session}: sold {item}" if session else f"Sold {item}")
+    sold.append(f"{labels[0]}: sold {item}" if labels else f"Sold {item}")
     camp.write_page(pid, meta, _shop_body(_notes(body), stock, sold, _parts(body)[2]))
-    return {**entry(camp, pid), "left": _left(row, sold, session, restocks)}
+    return {**entry(camp, pid), "left": _left(row, sold, labels, restocks)}
 
 
-def put_back(camp, pid, session="", item=None):
+def put_back(camp, pid, labels=(), item=None):
     """Take back this session's sales of one item (the latest one), or of everything when no item is named.
     A shop that doesn't restock gets the stock back too. With no sale to take back, one is simply added to the stock."""
     meta, body = _read(camp, pid)
     if meta.get("vault") != "shop":
         raise CampaignError("Only a shop has stock.")
     stock, sold = _stock(body)
-    mine = [i for i, x in enumerate(sold) if x.startswith(f"{session}: sold ") and (item is None or x == f"{session}: sold {item}")] if session else []
+    mine = [i for i, x in enumerate(sold) if any(x.startswith(f"{y}: sold ") and (item is None or x == f"{y}: sold {item}") for y in labels)]
     undo = mine if item is None else mine[-1:]
     back = [sold[i].split(": sold ", 1)[1] for i in undo] or ([item] if item else [])
     sold = [x for i, x in enumerate(sold) if i not in undo]
@@ -251,15 +261,17 @@ def session_label(s):
     return f"Session {s['number']}" if s.get("number") is not None else s["title"]
 
 
-def sale_label(camp, sid):
-    """What a session's sales are noted under: its label, with its id when another session has the same label,
-    so two sessions never share sales. "" when there's no such session."""
+def sale_labels(camp, sid):
+    """What a session's sales are noted under, the one to write first: its label, or its label with its id when an
+    earlier session has the same label, so two sessions never share sales. The earliest keeps the plain label,
+    so a sale noted before the second session existed stays its own. Nothing when there's no such session."""
     sessions = camp.sessions()
     s = next((x for x in sessions if x["id"] == sid), None)
     if not s:
-        return ""
+        return []
     label = session_label(s)
-    return label if sum(session_label(x) == label for x in sessions) == 1 else f"{label} ({sid})"
+    own = f"{label} ({sid})"
+    return [label, own] if next(x["id"] for x in sessions if session_label(x) == label) == sid else [own]
 
 
 def ref_block(camp, sid, pid):
@@ -284,8 +296,8 @@ def expand(camp, text, sid=None):
             been = [session_label(s) for s, _ in uses(camp, e["id"]) if s["id"] != sid]
             lines += [f"Where: {', '.join(e['maps'])}"] if e["maps"] else []
             lines += [f"Visited: {', '.join(been)}"] if been else []
-            here = sale_label(camp, sid)
-            sold = [x.split(": sold ", 1)[1] for x in e["sold"] if here and x.startswith(here + ": sold ")]
+            here = sale_labels(camp, sid)
+            sold = [x.split(": sold ", 1)[1] for x in e["sold"] if any(x.startswith(y + ": sold ") for y in here)]
             lines += ["Sold: " + ", ".join(f"{n} ×{sold.count(n)}" if sold.count(n) > 1 else n for n in dict.fromkeys(sold))] if sold else []
             left = [_left(s, e["sold"], here, e["restocks"]) for s in e["stock"]]
             lines += [f"- {s['name']} | {s['price']} | {'' if n is None else n}" for s, n in zip(e["stock"], left)]
