@@ -5,7 +5,7 @@
 - Build creatures from a blank sheet, any of the 334 monsters in the free 5e rules (SRD 5.1, included), a creature in your Foundry world or compendiums (including monster books you own in Foundry), or a 5etools homebrew file, link or pasted creature.
 - A live stat block, and a **challenge rating estimate** worked out the Dungeon Master's Guide way (hit points, AC, damage per round, attack bonus or save DC, legendary actions and resistance). Spells aren't counted, so check spellcasters by eye.
 - **Scale it** to any challenge rating, or **to your party**: pick how hard the fight should be and how many of them, and Lore Studio works out the right CR from your party's levels. Hit points, AC, attack bonuses, save DCs and damage dice all move, and the monster keeps its character.
-- **Send to Foundry** as a ready-to-use NPC with clickable attack and damage rolls (sending again updates it), or **Copy for a plan** to drop it into a session plan as a stat block.
+- **Send to Foundry** as a ready-to-use NPC with clickable attack and damage rolls (sending again updates it). Lair actions go along as lair actions, with the actor's lair initiative set to 20 (the sheet shows that number in worlds on the 2014 rules). Or **Copy for a plan** to drop it into a session plan as a stat block.
 
 ## Encounter builder
 
