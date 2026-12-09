@@ -258,7 +258,11 @@ export default {
       if (unsaved == null) return;
       const text = unsaved;
       unsaved = null;
-      const r = await api.save_plan(sid, text, planVersion);
+      let r;
+      try { r = await api.save_plan(sid, text, planVersion); } catch (e) {
+        unsaved ??= text;       // kept for the next try, unless something newer was typed meanwhile
+        throw e;
+      }
       if (r.conflict) toast("Not saved", "plan.md changed outside Lore Studio, so your edits went to plan.unsaved.md.", "warn", "alert", 0);
       planVersion = r.version;
     }
@@ -277,8 +281,9 @@ export default {
       } catch (e) { toastError(e); }
     }
     async function closeEditor() {
-      if (!editor) return;
-      try { await saveEdit(); } catch (e) { toastError(e); }
+      if (!editor) return true;
+      // a save that failed leaves the editor open, so the edits are still there to save again
+      try { await saveEdit(); } catch (e) { toastError(e); return false; }
       editor.destroy();
       editor = null;
       clear(main, frame);
@@ -287,6 +292,7 @@ export default {
       drawSide();
       loadScene();
       loadAlways();
+      return true;
     }
     ctx.onLeave(() => { saveEdit().catch(() => {}); editor?.destroy(); });
 
@@ -349,7 +355,7 @@ export default {
     }
     async function go(id, chapter = false) {
       try {
-        await closeEditor();
+        if (!await closeEditor()) return;
         st.live = await api.live_update(sid, { current: id });
         drawSide();
         loadScene();
