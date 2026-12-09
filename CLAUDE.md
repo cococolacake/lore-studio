@@ -41,7 +41,7 @@ Changes already agreed in chat can be built together without waiting for approva
 
 ## Rules for this repo
 
-- Lore Studio is its own app: never mention or link the user's other apps, in code, docs or UI.
+- Lore Studio is its own app: never mention or link the maintainer's other apps, in code, docs or UI.
 - Labels and buttons explain themselves. Skip hint text that repeats a label; keep setup steps, warnings and syntax help.
 - AI works with Claude and with local models (Ollama and other OpenAI-compatible servers).
 - Write without em dashes, in the UI, docs, issues and PRs.
