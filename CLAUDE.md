@@ -4,7 +4,7 @@ How to run, test and lay out the code is in `CONTRIBUTING.md`, and its house rul
 
 ## Workflow
 
-Coco is new to git: explain git and terminal steps simply, one at a time. The goal is speed: size the process to the change, and never leave Coco waiting. The `ship` and `release` skills follow these steps.
+The goal is speed: size the process to the change. The `ship` and `release` skills follow these steps.
 
 ### Sizes
 
